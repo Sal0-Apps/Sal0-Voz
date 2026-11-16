@@ -246,9 +246,13 @@ class Worker:
 
     def loop(self):
         while not self.stop_event.is_set():
+            self.wake.clear()
+            if self.stop_event.is_set():
+                break
             with self.lock:
                 job = None
-                for candidate_id in s.job_ids("queued"):
+                pending_ids = s.job_ids("queued")
+                for candidate_id in pending_ids:
                     candidate = s.get("job", candidate_id)
                     if candidate.get("retry_at") and candidate["retry_at"] > time.time():
                         continue
@@ -297,7 +301,8 @@ class Worker:
                     self.update(job["id"], status="running", stage="Preparando", waiting_models=[], retry_at=None, started=time.time())
                     self.active_job_id = job["id"]
             if not job:
-                self.wake.wait(2); self.wake.clear(); continue
+                self.wake.wait(2 if pending_ids else None)
+                continue
             ident = job["id"]
             started = time.monotonic()
             try:
@@ -327,6 +332,8 @@ class Worker:
             finally:
                 with self.lock:
                     self.active_job_id = None
+                    self.telegram_progress.pop(ident, None)
+                self.close_clone()
                 release_temporary_memory()
 
     def engine(self, ident, request, folder):

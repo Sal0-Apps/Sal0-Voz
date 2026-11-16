@@ -54,8 +54,9 @@ COPY MANUAL.md README.md THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
 RUN chmod +x scripts/entrypoint.sh
 ENV SAL0_AUTO_DOWNLOAD_MODELS=1 SAL0_DATA=/data SAL0_THREADS=4 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 HF_HOME=/data/models/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 GRADIO_ANALYTICS_ENABLED=False DO_NOT_TRACK=1 PYANNOTE_METRICS_ENABLED=0 SAL0_ENGINES=/opt/engines
+ENV OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0 GOMP_SPINCOUNT=0 MALLOC_ARENA_MAX=2
 EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health',timeout=5)"
 ENTRYPOINT ["/app/scripts/entrypoint.sh"]
 CMD ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","7860","--workers","1"]
-LABEL org.opencontainers.image.version="0.5.7"
+LABEL org.opencontainers.image.version="0.5.8"

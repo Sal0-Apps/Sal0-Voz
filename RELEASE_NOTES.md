@@ -1,3 +1,10 @@
+## 0.5.8 — Menor consumo em repouso
+
+- Filas vazias e downloads sem pendências aguardam por evento, sem varrer o banco a cada dois segundos.
+- Mantém os prazos de novas tentativas e a retomada automática dos modelos.
+- Garante o encerramento do motor em todas as saídas do trabalho e descarta o controle de progresso já concluído.
+- Bibliotecas numéricas dos motores usam espera passiva em CPU.
+
 ## 0.5.7 — Telegram por modo e textos editáveis
 
 - Escolha os avisos para texto em voz, dublagem e transcrição separadamente.

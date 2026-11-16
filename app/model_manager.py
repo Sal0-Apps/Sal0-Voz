@@ -171,15 +171,21 @@ class ModelManager:
             self._record(ident,status="completed",stage="Instalado no servidor",progress=100,finished=time.time(),error=None)
     def loop(self):
         while not self.stop_event.is_set():
+            self.wake.clear()
+            if self.stop_event.is_set():
+                break
             records=s.listing("model_download",limit=-1)
             for row in records:
                 if row.get("status")=="failed" and row.get("retry_at") and row["retry_at"] <= time.time():
                     with self.lock:
                         current = self.status(row["id"])
                         if current and current.get("status") == "failed" and current.get("retry_at") and current["retry_at"] <= time.time():
-                            self._record(row["id"],status="queued",stage="Retomando download automaticamente",retry_at=None)
-            queued=[x for x in s.listing("model_download",limit=-1) if x.get("status")=="queued"]
-            if not queued: self.wake.wait(2); self.wake.clear(); continue
+                            row.update(self._record(row["id"],status="queued",stage="Retomando download automaticamente",retry_at=None))
+            queued=[x for x in records if x.get("status")=="queued"]
+            if not queued:
+                retries=[x["retry_at"] for x in records if x.get("status")=="failed" and x.get("retry_at")]
+                self.wake.wait(max(.05,min(retries)-time.time()) if retries else None)
+                continue
             ident=sorted(queued,key=lambda x:x.get("updated",0))[0]["id"]
             try:
                 if any(item["id"]==ident and item["available"] for item in installed()):
