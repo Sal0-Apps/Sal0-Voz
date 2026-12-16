@@ -1,3 +1,9 @@
+## 0.5.9 — Interface e movimento
+
+- Enquadra a onda abaixo do microfone. Os indicadores de áudio acompanham a reprodução e permanecem estáticos em repouso.
+- Mantém os cartões transparentes com desfoque concentrado no cabeçalho e na navegação.
+- Ajusta as ondas para telas em pé e pausa efeitos fora da área visível.
+
 ## 0.5.8 — Menor consumo em repouso
 
 - Filas vazias e downloads sem pendências aguardam por evento, sem varrer o banco a cada dois segundos.
