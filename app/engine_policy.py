@@ -1,8 +1,11 @@
 """Choose a complete CPU clone profile according to currently available RAM."""
 from .resources import memory_available, cgroup_memory
-from .catalog import CATALOG, is_clone
+from .catalog import CATALOG, is_clone, DEFAULT_CLONE_MODEL
+
+from .cpu_models import CPU_MODELS
 
 MEMORY_GIB = {
+    **{(key, meta["dtype"]): meta["memory_gib"] for key, meta in CPU_MODELS.items()},
     ("pocket-pt", "float32"): 3.5,
     ("drama3", "q4-bf16"): 8.0,
     ("omnivoice", "float32"): 5.5,
@@ -27,7 +30,7 @@ def choose_profile(project, available=None, locked=False, memory_limit=None):
         x.get("pause_ms") is None for x in project["segments"]
     )):
         return None
-    requested = project.get("requested_engine", project.get("engine", "qwen-1.7b"))
+    requested = project.get("requested_engine", project.get("engine", DEFAULT_CLONE_MODEL))
     if not is_clone(requested):
         return None
     if available is None and memory_limit is None:
@@ -51,8 +54,10 @@ def choose_profile(project, available=None, locked=False, memory_limit=None):
         if not locked and project.get("adaptive_memory", True) and memory_limit and required + 0.25 > memory_limit/1024**3 * 0.90:
             continue
         if available_gib >= required + 0.25:
-            name = {"pocket-pt": "Pocket PT 24 camadas · 5 passos", "drama3": "Drama 3 experimental · Q4/BF16 · especialistas em disco", "omnivoice": "OmniVoice 0.6B", "voxcpm2": "VoxCPM2 2B", "chatterbox-pt-br": "Chatterbox V3 pt-BR", "qwen-1.7b": "Qwen 1.7B", "qwen-0.6b": "Qwen 0.6B"}[engine]
-            if dtype != "q4-bf16":
+            name = {**{k: v["name"] for k, v in CPU_MODELS.items()}, "pocket-pt": "Pocket PT 24 camadas · 5 passos", "drama3": "Drama 3 experimental · Q4/BF16 · especialistas em disco", "omnivoice": "OmniVoice 0.6B", "voxcpm2": "VoxCPM2 2B", "chatterbox-pt-br": "Chatterbox V3 pt-BR", "qwen-1.7b": "Qwen 1.7B", "qwen-0.6b": "Qwen 0.6B"}[engine]
+            if engine in CPU_MODELS:
+                name += " · " + dtype.upper()
+            elif dtype != "q4-bf16":
                 name += " · econômico" if dtype == "bfloat16" else " · F16 GGML" if dtype == "float16" else " · float32"
             return {"engine": engine, "dtype": dtype, "memory_gib": required,
                     "name": name, "adapted": engine != requested or dtype != CATALOG[requested].get("dtype", "float32")}

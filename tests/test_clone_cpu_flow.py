@@ -19,17 +19,17 @@ def model(root, ident, content=b"weights"):
 def test_empty_data_volume_uses_bundled_models_without_download(owner, data, tmp_path, monkeypatch):
     import app.catalog as catalog
     root=tmp_path/"image-models"
-    model(root,"qwen-1.7b");model(root,DEFAULT_ASR_MODEL)
+    model(root,"moss-nano");model(root,DEFAULT_ASR_MODEL)
     monkeypatch.setenv("SAL0_BUNDLED_MODELS",str(root))
     monkeypatch.setattr(catalog,"runtime",lambda _:sys.executable)
-    voice=next(m for m in installed() if m["id"]=="qwen-1.7b")
+    voice=next(m for m in installed() if m["id"]=="moss-nano")
     assert voice["available"] and voice["source"]=="bundled"
     asr=next(m for m in installed() if m["id"]==DEFAULT_ASR_MODEL)
     assert asr["available"] and asr["source"]=="bundled"
     media=s.put("media",{"audio":True,"path":"media/ref.wav","owner_username":"admin"})
     char=owner.post("/api/characters",json={"name":"Minha voz","reference_id":media["id"]}).json()
     project=owner.post("/api/projects",json={"name":"Clone","text":"Olá, mundo.","character_id":char["id"]}).json()
-    assert project["engine"]=="qwen-1.7b"
+    assert project["engine"]=="moss-nano"
     job=owner.post("/api/projects/"+project["id"]+"/generate")
     assert job.status_code==200 and s.listing("model_download",limit=-1)==[]
 
@@ -68,10 +68,10 @@ def test_failed_download_keeps_job_and_recovers_automatically(data,monkeypatch):
     worker=Worker();ready=False
     def require(*args):
         if not ready:raise ValueError("waiting")
-        return {"id":"qwen-1.7b","revision":"fixed"}
+        return {"id":"moss-nano","revision":"fixed"}
     monkeypatch.setattr(module,"require",require)
-    module.model_manager._record("qwen-1.7b",status="failed",error="network interruption")
-    job=s.put("job",{"status":"queued","snapshot":{"mode":"tts","engine":"qwen-1.7b"}})
+    module.model_manager._record("moss-nano",status="failed",error="network interruption")
+    job=s.put("job",{"status":"queued","snapshot":{"mode":"tts","engine":"moss-nano"}})
     monkeypatch.setattr(worker.wake,"wait",lambda _:worker.stop_event.set())
     worker.loop()
     assert s.get("job",job["id"])["status"]=="queued"

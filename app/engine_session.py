@@ -4,6 +4,7 @@ import os
 import queue
 import subprocess
 import threading
+import time
 from . import storage as s
 from .catalog import runtime
 from .engine_policy import MemoryUnavailable, MEMORY_GIB
@@ -46,7 +47,11 @@ class EngineSession:
             self.responses.put(None)
 
     def wait(self):
+        timeout = max(30, int(os.getenv("SAL0_STALL_SECONDS", "240")))
+        deadline = time.monotonic() + timeout
         while True:
+            if time.monotonic() >= deadline:
+                raise ProcessInterrupted(f"Motor sem avanço por {timeout} segundos. Confira o registro do trabalho.")
             self.worker.check(self.ident)
             try:
                 line = self.responses.get(timeout=0.4)
@@ -73,6 +78,7 @@ class EngineSession:
             if not isinstance(value, dict):
                 continue
             if value.get("event") == "progress":
+                deadline = time.monotonic() + timeout
                 if self.profile[0] == "drama3" and value.get("generated_frames", 0) > 0:
                     self.native_generation_started = True
                 self.worker.engine_progress(self.ident, value)

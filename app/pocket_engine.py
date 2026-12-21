@@ -17,7 +17,9 @@ class PocketEngine:
     def __init__(self, request):
         if request.get("dtype", "float32") != "float32":
             raise ValueError("Pocket PT 24 camadas mantém FP32, sem quantização.")
-        required = MEMORY_GIB["pocket-pt", "float32"]
+        fast = request.get("engine") == "pocket-6"
+        pack = "portuguese" if fast else "portuguese_24l"
+        required = MEMORY_GIB[request.get("engine", "pocket-pt"), "float32"]
         available = memory_available()/1024**3
         if available < required:
             raise MemoryUnavailable(required, available)
@@ -30,15 +32,15 @@ class PocketEngine:
         torch.set_num_threads(max(1, int(os.getenv("SAL0_THREADS", "4"))//2))
         torch.set_num_interop_threads(1)
         root = Path(request["model_path"])
-        weights = root/"languages/portuguese_24l/model.safetensors"
-        tokenizer = root/"languages/portuguese_24l/tokenizer.json"
+        weights = root/"languages"/pack/"model.safetensors"
+        tokenizer = root/"languages"/pack/"tokenizer.json"
         if not weights.is_file() or not tokenizer.is_file():
             raise ValueError("Baixe os pesos completos de clonagem do Pocket TTS em Ajustes.")
-        config = yaml.safe_load(files("pocket_tts").joinpath("config/portuguese_24l.yaml").read_text())
+        config = yaml.safe_load(files("pocket_tts").joinpath(f"config/{pack}.yaml").read_text())
         config["weights_path"] = str(weights)
         config.pop("weights_path_without_voice_cloning", None)
         config["flow_lm"]["lookup_table"]["tokenizer_path"] = str(tokenizer)
-        if (config["flow_lm"]["transformer"]["num_layers"] != 24 or
+        if (config["flow_lm"]["transformer"]["num_layers"] != (6 if fast else 24) or
                 config["flow_lm"]["dtype"] != "float32" or config["mimi"]["dtype"] != "float32"):
             raise ValueError("O ambiente Pocket não corresponde ao perfil de qualidade fixado.")
         config_path = Path(request["output"]).parent/"pocket-local.yaml"
@@ -53,7 +55,8 @@ class PocketEngine:
         self.voice_state = None
 
     def generate(self, request):
-        if request.get("quality_profile", POCKET_PROFILE) != POCKET_PROFILE:
+        from .quality_profiles import PROFILES
+        if request.get("quality_profile", POCKET_PROFILE) != PROFILES[request.get("engine", "pocket-pt")]:
             raise ValueError("Perfil Pocket desconhecido; atualize o app antes de retomar.")
         if request["language"] != "pt-BR":
             raise ValueError("Este Pocket TTS é o modelo de português. Escolha Português brasileiro.")
@@ -66,7 +69,18 @@ class PocketEngine:
             self.voice_state = None
             release_temporary_memory()
             with torch.inference_mode():
-                self.voice_state = self.model.get_state_for_audio_prompt(Path(request["reference"]), truncate=False)
+                source = Path(request["reference"])
+                if request["engine"] == "pocket-6":
+                    from pocket_tts.models.model_state import export_model_state
+                    cache = s.DATA / "cache" / "pocket-6" / (key + "-" + str(request.get("model_revision")) + ".safetensors")
+                    if cache.is_file():
+                        source = cache
+                self.voice_state = self.model.get_state_for_audio_prompt(source, truncate=False)
+                if request["engine"] == "pocket-6" and source != cache:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = cache.with_suffix(".tmp")
+                    export_model_state(self.voice_state, temporary)
+                    os.replace(temporary, cache)
             self.reference_key = key
         output = Path(request["output"])
         floating = output.with_name(output.stem+".floating.wav")

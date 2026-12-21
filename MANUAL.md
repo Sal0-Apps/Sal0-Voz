@@ -1,4 +1,4 @@
-# Manual — Sal0 Voz 0.5.0
+# Manual do Sal0 Voz 0.6.0
 
 ## Primeira instalação
 
@@ -6,45 +6,26 @@ O Compose do ZimaOS publica a porta **7886**, preservando a porta 7885 do Karaok
 
 O entrypoint prepara a pasta e inicia o serviço como usuário não privilegiado (UID 1000). Se restaurar arquivos com outro proprietário, ajuste as permissões do diretório de dados no servidor. Não use container privilegiado.
 
-Crie a senha do proprietário na primeira abertura. A aplicação deve ficar na rede doméstica. HTTPS local permite gravar o microfone de um celular; pelo IP via HTTP, use upload de uma gravação.
+## Modelos e recursos em CPU
 
-A tela inicial é **Criar → Texto em voz**, com o modelo **Qwen 1.7B**. Escolha ou envie a voz, escreva o texto e gere. **Voz de teste** continua disponível no seletor Modelo para conferir instalação e exportação.
+O Sal0 Voz prepara os pesos em segundo plano quando o contêiner inicia. Abra **Ajustes → Modelos** para acompanhar os downloads. A síntese usa a CPU e funciona sem rede depois da preparação.
 
-A imagem não contém pesos dos modelos. Depois que o app inicia, `qwen-1.7b` e `whisper-large-v3-turbo` são preparados automaticamente em segundo plano, em `/data/models`, com revisões fixas e verificação dos arquivos. O navegador recebe somente o status. Você já pode criar a senha, enviar arquivos e preparar textos enquanto espera. A geração aguarda o modelo necessário ficar pronto; não bloqueia a abertura do aplicativo. Em **Ajustes → Modelos**, confira a fila, o progresso e os controles de preparação.
+| Perfil | Download aproximado | Quando usar |
+|---|---:|---|
+| MOSS-TTS Nano ONNX | 0,71 GiB | Padrão para texto e dublagem. Usa até 8 segundos de referência sem transcrição. |
+| KittenTTS 2 C++ | 2,92 GiB | Interpretação e efeitos vocais. O motor usa pesos ternários e um decodificador local. |
+| OmniVoice BR-PT 1.5 | 3,04 GiB | Português brasileiro. Ajuste experimental com 16 passos. |
+| Pocket PT 6 camadas | 0,20 GiB | Português com clonagem leve, sem transcrição. Exige autorização do Hugging Face. |
 
-`qwen-0.6b`, OmniVoice, VoxCPM2, Chatterbox e os Whisper opcionais são baixados quando você os prepara ou envia um trabalho que precisa deles. Arquivos completos são reutilizados e downloads interrompidos preservam os arquivos parciais para retomada. A preparação precisa de internet; a inferência usa arquivos locais mesmo com `HF_HUB_OFFLINE=1` e `TRANSFORMERS_OFFLINE=1` no Compose.
+O Faster-Whisper large-v3-turbo continua responsável pela transcrição. Kitten e OmniVoice podem usar a transcrição fornecida pelo usuário ou preparar uma com o Whisper. Para comparar os quatro, use uma gravação limpa de 6 a 8 segundos, de uma única pessoa.
 
-## Pocket PT e Drama 3 opcionais
+Para liberar o Pocket, aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts). Em **Ajustes → Modelos → Acesso ao Hugging Face**, salve um token de leitura autorizado. Os demais downloads seguem sem ele. Os quatro perfis usam cerca de 6,9 GiB de armazenamento, além do Whisper, arquivos temporários e imagem.
 
-Em **Ajustes → Modelos**, use os downloads individuais. Nenhum destes pacotes novos é baixado automaticamente ao instalar a imagem. Trabalhos e vozes existentes continuam com seus modelos.
+Em **Texto em voz**, selecione **Prévia de até 5 s** para testar a primeira fala ou **Comparar modelos instalados** para ouvir a mesma frase nos modelos compatíveis. A fila mostra o tempo de síntese, velocidade relativa ao tempo real e RAM estimada. A medição inclui o carregamento inicial do motor. A prévia limita a reprodução a cinco segundos e o cálculo da velocidade considera a fala sintetizada antes do corte. O pico de memória soma amostras de RSS dos processos e pode contar páginas compartilhadas mais de uma vez.
 
-- **Pocket PT · 24 camadas FP32:** cerca de 0,63 GiB de download. Modelo de português, 24 camadas, pesos completos em FP32, cinco passos de amostragem e saída em 24 bits/24 kHz. Clone a voz com uma gravação de 3 a 30 segundos; não exige transcrição. Aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts), crie um token de leitura autorizado para esse modelo e salve-o em **Ajustes → Modelos → Acesso ao Hugging Face**. Somente administradores podem salvar/remover esse token. Depois de baixar e verificar os pesos, o motor gera sem internet e sem enviar texto ou gravações para a nuvem. A falta de acesso não aciona uma versão sem clonagem.
-- **Drama 3 CPU · experimental Q4:** cerca de 23,88 GiB. Este pacote convertido mantém especialistas Q4, roteadores FP32, embedding e cabeça de saída BF16, demais matrizes do backbone Q8 e áudio F16. Não é equivalente ao checkpoint original FP8/BF16 nem há comprovação de paridade auditiva. O motor nativo usa CPU, cache de oito especialistas por camada e leitura pelo disco, sem carregar os 35B inteiros na RAM. Mantém cache KV FP32 e saída de 24 bits/44,1 kHz. Usa a referência e sua transcrição; o Whisper termina antes de carregar o motor. A reserva inicial de 8 GiB é uma política de preparação, não uma medição no A10. Pode ser extremamente lento em HD e ainda atingir o limite de 10 GiB em algumas falas; o guardião de memória continua ativo. O texto inteiro é tentado antes de dividir por sobrecarga ou limite nativo. Se o motor atingir o teto antes de concluir, a saída incompleta não vira resultado.
-- **Drama 3 original · pesos para GPU:** cerca de 38,66 GiB. Baixa o checkpoint oficial, codec, tokenizer e licença na pasta `/data/models/drama3-original`, sem a quantização GGUF do perfil de CPU. É um pacote para usar em um servidor GPU compatível com [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/fishaudio_drama3.html); não aparece no seletor de geração deste app de CPU. Ele é separado do download experimental Q4 e permite comparar com o modelo original em hardware apropriado.
+O Compose limita o serviço a 3 CPUs e 12 GiB. A imagem também limita as bibliotecas de cálculo a três threads em instalações anteriores. O limite do Docker só muda quando o Compose atualizado é aplicado. A atualização preserva as mídias, vozes, projetos e pesos antigos em `/data`. Para gerar novamente um trabalho de um motor removido, abra o projeto, confira o novo perfil e envie outra tarefa.
 
-O limite de 10 GiB e quatro CPUs não é aumentado por selecionar Drama 3. Os pesos ficam no volume; trocar a imagem os preserva. O painel mostra os blocos/tempo de áudio produzidos pelos novos motores, sem inventar um percentual de duração final. Perfil e semente ficam fixos por trabalho, e a retomada reutiliza os trechos confirmados. WAV e FLAC são as opções sem perdas de codec. Estes modelos não foram executados neuralmente neste ambiente; teste a identidade, o sotaque e a interpretação com a sua referência no servidor.
-
-## OmniVoice e VoxCPM2 opcionais
-
-1. Atualize a imagem e **recrie o container** mantendo a pasta de dados. Confira **0.5.0** no rodapé. Atualizar somente a página não instala as correções do servidor.
-2. Abra **Ajustes → Modelos → Preparar este modelo**, ou escolha o modelo no passo 3 e clique em **Baixar no servidor**.
-3. **Fidelidade e expressão · OmniVoice 0.6B** baixa cerca de 3,1 GiB, incluindo seu codec. Novos trabalhos usam qualidade máxima: float32 em CPU, 64 passos completos, referência sem remoção de pausas e montagem de áudio em 24 bits/24 kHz. Segue a interpretação da referência e mantém as pausas geradas. Prefira 3 a 10 segundos de fala limpa. Uma gravação maior com transcrição vazia é recortada e transcrita automaticamente. Com transcrição manual, use uma gravação de até 10 segundos e o texto exato dela. O texto inteiro é tentado antes de dividir por sobrecarga ou limite nativo. A retomada preserva o perfil e a semente do trabalho; tarefas antigas continuam com sua configuração anterior. Os pesos são os mesmos. O aumento de passos prioriza qualidade e custa mais tempo; o resultado precisa ser comparado no servidor. Para exportar sem perdas de codec, escolha WAV ou FLAC.
-4. **Clonagem e emoções · VoxCPM2 2B** baixa cerca de 4,8 GiB. Usa os dois componentes F16 completos no motor de CPU e 10 passos de difusão. A montagem preserva os 48 kHz. **Como interpretar a fala → Natural** mantém a continuação com áudio e transcrição; os demais tons usam somente a referência de voz, com a orientação no início do contexto próprio de controle. Essa separação corrige a instrução falada como parte do áudio. A intensidade pode variar entre gerações.
-5. Escolha a voz, escreva ou importe o texto, selecione o modelo e gere. Na dublagem, escolha a voz, envie o áudio/vídeo, selecione o modelo e gere; a transcrição do original é automática.
-
-Os pesos não estão na imagem e permanecem no volume após atualizar. As dependências e o motor de CPU vêm instalados. Whisper encerra antes de carregar a voz. Os modelos mantêm a precisão escolhida durante o trabalho e retomam dos trechos salvos após interrupção. OmniVoice usa prompts persistentes; VoxCPM2 encerra seu processo pesado após gerar cada trecho. As reservas iniciais de 5,5/7,5 GiB são políticas de preparação, não medições no servidor. Os testes neurais serão feitos pelo proprietário.
-
-## Chatterbox V3 pt-BR opcional
-
-Para avaliar uma clonagem mais expressiva no servidor com quatro núcleos e limite de 10 GiB:
-
-1. Abra **Ajustes → Modelos** e prepare **Expressiva · Chatterbox V3 pt-BR**, ou selecione-o no passo 3 e clique em **Baixar no servidor**.
-2. Aguarde o download de aproximadamente 3 GiB. O progresso fica salvo no servidor e downloads interrompidos podem ser retomados.
-3. Escolha sua voz salva ou envie áudio/vídeo, escreva o texto e selecione o novo modelo. Use **Português brasileiro** como idioma do texto.
-4. Comece com **Expressividade 0,70**. Reduza para 0,50 se o resultado exagerar; a amostra deve ter fala clara e a interpretação desejada.
-5. Gere e confira o resultado. Para dublagem, escolha voz, mídia e o mesmo modelo; a transcrição do original continua automática.
-
-O modelo e o decoder V3 são carregados localmente em float32, sem CUDA. A reserva inicial de 6,5 GiB é uma margem de preparação, não um benchmark de RAM. O aplicativo espera memória quando necessário, mantém o mesmo modelo e reaproveita os trechos salvos após uma interrupção. A referência é preparada sem Whisper; o modelo usa seu áudio diretamente. A intensidade ajusta a expressão, sem comandos para emoções específicas. O Qwen continua disponível e os projetos existentes preservam seu modelo.
+A fila processa uma tarefa por vez. Falas longas são divididas de preferência na pontuação, com pontos de retomada. Se o motor de síntese ficar sem informar avanço durante 240 segundos, o processo é interrompido. Para alterar esse prazo, defina `SAL0_STALL_SECONDS` em segundos. Após três retomadas sem avanço a tarefa registra a falha. Se a memória inicial ficar insuficiente por três minutos, a fila pausa a tarefa para retomada manual.
 
 ## Usuários e Telegram
 
@@ -62,7 +43,6 @@ A interface segue a organização do Sal0-Karaoke, com conteúdo centralizado e 
 - **Personalizar** reúne reações, tom, ritmo, idioma, formato, nome do áudio e opções de revisão. Começa recolhido. Todos os painéis de Ajustes também começam recolhidos.
 - Ao enviar, a tela mostra carregamento até o servidor confirmar a tarefa; em seguida mostra andamento e resultados. **Adicionar outro** abre uma criação vazia e conserva voz, idioma, modelo e preferências. **Ver andamento** permite voltar à tarefa; **Voltar à criação** conserva o rascunho.
 - O rascunho salva automaticamente no servidor; um novo rascunho digitado durante uma falha de rede também é salvo após reconectar. Um envio já confirmado não é repetido automaticamente. Atualizar a página restaura os projetos e trabalhos persistentes.
-- Qwen 1.7B e Whisper Turbo são preparados após iniciar o app. Os modelos opcionais são baixados no servidor e preservados no volume. Uma tarefa aguarda os modelos necessários, sem bloquear a interface.
 
 ## Atualizar usando latest
 
@@ -73,7 +53,8 @@ docker compose up -d
 
 No ZimaOS, use a atualização/recriação do aplicativo mantendo o volume de dados. Não basta reiniciar o mesmo container: ele precisa ser recriado com a imagem nova. Os modelos completos em `/data/models` não são baixados novamente ao atualizar. Na primeira atualização de uma imagem que incluía pesos, os modelos que só existiam em `/opt/sal0-models/models` precisam ser baixados uma vez para o volume. As dependências dos motores permanecem na imagem, em camadas anteriores ao código e à versão para permitir reutilização nas atualizações.
 
-`SAL0_AUTO_DOWNLOAD_MODELS=0` desativa a preparação automática na inicialização; o download manual e o necessário para um trabalho enviado continuam disponíveis. `SAL0_AUTO_MODELS` permite escolher os modelos a preparar na inicialização, com identificadores separados por vírgula. O padrão é `qwen-1.7b,whisper-large-v3-turbo`.
+
+Defina `SAL0_AUTO_DOWNLOAD_MODELS=0` para desativar os downloads no início. A variável `SAL0_AUTO_MODELS` aceita identificadores separados por vírgulas.
 
 ## Downloads e recuperação da conexão
 
@@ -85,48 +66,24 @@ Quando um download fica três minutos sem avanço, o processo é encerrado e a c
 
 A tela consulta fila e modelos sem manter conexões abertas por aba. Consultas têm limite de tempo e recuperação automática; uma falha no catálogo não impede mostrar os trabalhos. O rascunho aberto é preservado. Alterações pendentes, inclusive em novos rascunhos, são reenviadas após reconectar; envios de novos trabalhos não são repetidos automaticamente. A página verifica a conexão ao voltar para o primeiro plano ou recuperar a rede. O botão **Reconectar** continua disponível.
 
-## Instalar modelos explicitamente (opcional)
+## Instalar por linha de comando
 
-Com o repositório no servidor:
-
-```sh
-docker compose -f compose.yaml --profile setup run --rm model-setup list
-docker compose -f compose.yaml --profile setup run --rm model-setup plan qwen-0.6b
-docker compose -f compose.yaml --profile setup run --rm model-setup install qwen-0.6b --accept-license
-docker compose -f compose.yaml --profile setup run --rm model-setup verify qwen-0.6b
-```
-
-Se o ZimaOS foi instalado pelo Compose simplificado, sem clonar o código:
+Os identificadores são `moss-nano`, `kitten-2`, `omnivoice-br`, `pocket-6` e `whisper-large-v3-turbo`. Para instalar um perfil manualmente, consulte a licença e use o identificador desejado.
 
 ```sh
-docker run --rm -e HF_HUB_OFFLINE=0 -e TRANSFORMERS_OFFLINE=0 -v /DATA/AppData/sal0-voz:/data ghcr.io/sal0-apps/sal0-voz:latest python -m scripts.models plan qwen-0.6b
-docker run --rm -e HF_HUB_OFFLINE=0 -e TRANSFORMERS_OFFLINE=0 -v /DATA/AppData/sal0-voz:/data ghcr.io/sal0-apps/sal0-voz:latest python -m scripts.models install qwen-0.6b --accept-license
+docker exec -u 1000 -e HF_HUB_OFFLINE=0 sal0-voz python -m scripts.models plan moss-nano
+docker exec -u 1000 -e HF_HUB_OFFLINE=0 sal0-voz python -m scripts.models install moss-nano --accept-license
+docker exec -u 1000 sal0-voz python -m scripts.models verify moss-nano
 ```
-
-Troque o identificador por `omnivoice`, `voxcpm2`, `whisper-medium`, `whisper-large-v3` ou `chatterbox-pt-br` para preparar outros modelos. O comando plan consulta a fonte, fixa o commit dos pesos e calcula o tamanho. Confira a licença antes do install. O modelo só é anunciado como instalado após completar todos os arquivos e gravar seu manifesto.
-
-Os ambientes Python já vêm na imagem. Todos os pesos são baixados pelo servidor após a instalação, sem passar pelo navegador. Um modelo instalado não é sobrescrito automaticamente. Trocar uma cópia persistente exige preservar os pesos antigos e atualizar a instalação explicitamente.
-
-Na interface, use Ajustes → Modelos → Atualizar; a memória aparece em Ajustes → Servidor.
 
 ## Personagens e clonagem
 
 1. Envie áudio ou vídeo com fala limpa em Biblioteca → Vozes → Adicionar voz, ou escolha um arquivo da Biblioteca. O app extrai e converte o áudio automaticamente.
 2. Crie um personagem, informe a origem, selecione o áudio; a transcrição é opcional.
-3. Em Criar → Texto em voz, selecione o personagem, idioma e Qwen instalado.
+3. Em Criar → Texto em voz, selecione o personagem, idioma e modelo instalado.
 4. Comece com uma frase curta. Ouça e avalie conteúdo, semelhança e naturalidade.
 
-Editar um personagem cria nova versão. Trabalhos já enviados preservam a versão anterior. O Qwen Base clona por referência; nesta versão não há controles de emoção nativos nem treinamento.
-
-A implementação segue a API oficial [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS). A execução real do modelo no seu A10 precisa de benchmark; não foi comprovada por testes de API.
-
-Prefira de 6 a 30 segundos de fala clara, de uma pessoa e sem música. A duração mínima aceita é 3 segundos. Na preparação automática, o app usa os primeiros 30 segundos, converte para mono/24 kHz e transcreve com large-v3-turbo. Se informar a transcrição manual, use um áudio de até 30 segundos e escreva o texto correspondente ao áudio inteiro.
-
-A clonagem usa o áudio **e** a transcrição (`x_vector_only_mode=False`). A preparação fica em cache e não altera a versão salva da voz. Confira o texto em Biblioteca → Vozes → ⋯ → Ver transcrição; se houver erro, edite a voz e informe o texto correto. O Whisper termina antes de carregar Qwen. Qwen permanece carregado enquanto há falas para gerar e encerra logo após a última, antes da conversão final e montagem. Adicionar outro texto preserva a voz selecionada.
-
-Na 0.3.3, áudio longo do Whisper e espectrogramas ficam no disco, com FFT calculada em blocos sobre a mesma linha do tempo. O cálculo preserva contexto das janelas, padding e normalização global. Não muda o áudio enviado, VAD, beam size ou tempos da transcrição. Prompts completos da clonagem guardam codec, embedding, transcrição e precisão original; somente a voz atual permanece na RAM e as outras são relidas do disco quando necessárias.
-
-Cada fala gerada é gravada e verificada no disco antes de confirmação ao executor. Se ocorrer falta de RAM ou interrupção inesperada do motor, o app libera o processo, aguarda um intervalo e retoma automaticamente. O intervalo cresce de 5 segundos até 5 minutos se a mesma falha se repetir, e volta ao menor intervalo quando novos trechos são salvos. A retomada conserva o modelo e a precisão depois da primeira fala salva, reaproveita áudio bruto/conversões já prontas e recarrega o motor somente para as falas faltantes. Pausar ou cancelar manualmente interrompe essa retomada. Dados inválidos e CPU incompatível continuam exigindo correção.
+Editar um personagem cria outra versão. O trabalho já enviado preserva a referência original.
 
 O histórico mostrado na interface é paginado no banco, sem carregar snapshots completos na RAM. Os arquivos enviados ao Telegram são lidos em blocos de 256 KiB. Os arquivos de áudio de trabalho ficam em /data/jobs até a exclusão do resultado; os arquivos temporários de decodificação do Whisper são removidos ao encerrar o processo.
 
@@ -147,7 +104,7 @@ O editor salva o rascunho no servidor após uma breve pausa, inclusive antes de 
 
 ## Legendas
 
-Escolha Gerar legendas, mídia e idioma. O padrão é Faster-Whisper large-v3-turbo, em CPU INT8 com quatro threads. A fila gera SRT e VTT; revise nomes, pontuação e tempos. O pipeline segue [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper). Projetos com outro modelo escolhido explicitamente mantêm essa opção.
+Escolha Gerar legendas, mídia e idioma. O padrão é Faster-Whisper large-v3-turbo, em CPU INT8 com até três threads. A fila gera SRT e VTT; revise nomes, pontuação e tempos. O pipeline segue [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper). Projetos com outro modelo escolhido explicitamente mantêm essa opção.
 
 O SRT de TTS acompanha os tempos de cada trecho gerado, incluindo pausas inseridas; não é alinhamento por palavra. As quebras editoriais e velocidade de leitura ainda precisam de revisão.
 
@@ -169,12 +126,6 @@ No modo automático, o app ajusta o ritmo de cada fala para caber na janela sem 
 Uma tarefa pesada por vez, incluindo exportação. Fechar o navegador não encerra a fila. Pausar/cancelar encerra o subprocesso e seus descendentes. Os blocos confirmados são preservados. Retomar confere o hash antes de reaproveitar cada bloco.
 
 Reiniciar o container recupera trabalhos interrompidos. Exportações parciais são refeitas. Erros preservam entradas e referências. O diagnóstico do trabalho mostra o log local, acessível somente ao proprietário.
-
-O Compose personalizado entregue separadamente usa até **10 GiB e quatro CPUs**, preservando a pasta de dados do servidor. Os templates genéricos do repositório continuam como estavam. Nos perfis Qwen, com a opção Permitir modo econômico do mesmo modelo marcada, o app tenta o modelo escolhido em float32 e depois em bfloat16. O modelo permanece igual em todas as frases; não troca automaticamente Qwen 1.7B por 0.6B. As margens são 9,5 GiB para 1.7B float32, 6,0 GiB para 1.7B econômico, 5,5 GiB para 0.6B float32 e 3,25 GiB para 0.6B econômico, mais reserva de 0,25 GiB antes de iniciar. Bfloat16 pode ser mais lento em CPUs antigas. Os perfis Qwen usam clonagem completa, atenção eager e CPU. Whisper termina antes de carregar o modelo de clonagem. OmniVoice, VoxCPM2 e Chatterbox mantêm sua precisão fixa, descrita nas seções desses modelos.
-
-Se o processo reportar falta de RAM ou o container registrar OOM, o trabalho volta à fila. Antes da primeira fala confirmada, tenta o modo econômico do mesmo modelo; após confirmar fala, mantém o perfil e aguarda memória para evitar mudar a voz no meio do áudio. Desmarque o modo econômico se preferir aguardar o modelo escolhido em float32. Erros antigos podem ser retomados pelo botão Tentar novamente. O diagnóstico separa memória total do host, livre no host, limite do container e disponível para o app; 10 GB decimais equivalem a cerca de 9,31 GiB. Nenhuma margem garante execução com outros aplicativos consumindo RAM durante o trabalho.
-
-O aviso de flash-attn não exige instalação em CPU. A execução usa atenção PyTorch; NNPACK é desativado por compatibilidade, e pad_token_id é informado explicitamente. Erros reais permanecem no diagnóstico.
 
 ## Backup e restauração
 
@@ -222,10 +173,6 @@ O relatório fica em `/data/benchmark-hardware.json`. Registre também versão d
 Faça backup, pare o app, atualize a tag `latest` e recrie; para rollback, use uma tag fixa publicada. Preserve /data. Nunca use somente latest como forma de recuperar instalação. Esquema atual: SQLite user_version=1, criado idempotentemente na inicialização. Uma versão futura com migração deve documentar compatibilidade e recuperação.
 
 ## Limites desta entrega
-
-Conversão direta, tradução automática, separação/diarização, emoção automática e treinamento ainda não foram integrados. OmniVoice, VoxCPM2, Chatterbox, Qwen e Whisper estão disponíveis como adaptadores reais e dependem dos pesos preparados. A avaliação de qualidade e consumo real dos novos modelos será feita pelo proprietário. Não foi feita comparação auditiva ElevenLabs nem homologação no servidor do usuário. Consulte VALIDACAO.md.
-
-
 ## Reações e nomes dos áudios
 
 Em Personalizar → Roteiro, escolha uma das 33 reações e clique em Inserir com a voz escolhida. Por exemplo:
@@ -236,29 +183,17 @@ Olá! [reacao=risada] Isso doeu. [reacao=gemido]
 
 A tag solicita uma reação ao mesmo modelo e com a mesma referência de voz da fala naquele ponto. Ritmo, volume, pausas e personagem continuam valendo. As legendas identificam a reação, como [risada]. Também é possível gerar apenas reações: escolha primeiro uma voz com referência e o modelo; ele será carregado normalmente.
 
-OmniVoice e VoxCPM2 recebem apenas os símbolos não verbais documentados para cada motor, como suas formas de riso e suspiro. As outras opções, inclusive nos demais modelos, aparecem com “vocalização”: usam sons escritos curtos, como “Ah...” para dor, sem ler o nome da reação. São aproximações; não há garantia de tosse, assobio, gemido ou outros efeitos exatos. Duração e intensidade também variam com a geração. A avaliação auditiva fica para o teste no servidor.
-
-A geração não usa exemplos prontos nem as antigas gravações associadas às reações. Esses arquivos permanecem na biblioteca, com suas versões históricas preservadas. Em trabalhos antigos retomados, as reações e as falas com tons do VoxCPM2 são refeitas uma vez com a lógica atual; os demais trechos válidos são reutilizados. Novos checkpoints dessas reações também são reutilizados após interrupção. Tons e reações do VoxCPM2 dispensam a transcrição da referência, mantendo apenas um processo de voz ativo. O modelo, a precisão e os passos não são reduzidos.
-
-Preencha Nome do áudio para escolher o nome de download. Vazio usa o nome da voz e um número crescente, como Minha voz 1.wav e Minha voz 2.wav. Os nomes são preservados ao retomar; a numeração continua após reinício. O nome do projeto permanece separado.
+Kitten e OmniVoice BR aceitam marcações nativas de reação. As demais reações usam vocalizações aproximadas.
 
 ## Aplicativo Android
 
 Baixe [Sal0 Voz Android](https://github.com/Sal0-Apps/Sal0-Voz/releases/tag/android-v0.3.1) e configure o endereço local do servidor. Endereço externo e SSID são opcionais. Uploads e downloads usam o servidor; fechar o APK não cancela trabalhos. Consulte [instruções do cliente](android/README.md).
 
-## Texto inteiro e divisão adaptativa
-
-O app prioriza **o texto inteiro em uma geração**, sem separar automaticamente cada frase. Controles explícitos de personagem, idioma, ritmo, volume, pausa e reação continuam delimitando os trechos, pois precisam de interpretações diferentes. Na dublagem, cada fala mantém os tempos próprios.
-
-Quando há falta de memória durante a síntese, apenas o trecho ainda incompleto é reduzido em blocos aproximadamente pela metade. A divisão usa a pontuação e agrupa várias frases; uma frase muito longa usa limites entre palavras. Nenhuma palavra é cortada para cumprir uma estimativa de tamanho. Se necessário, a redução se repete no bloco que falhar. Falta de memória ao carregar os pesos aguarda RAM, pois dividir texto não resolve esse caso. Os limites nativos dos modelos continuam respeitados; Qwen, Chatterbox e VoxCPM2 detectam a geração que atinge o limite nativo sem concluir; Chatterbox também detecta contexto excedido, para tentar blocos menores em vez de apresentar uma fala cortada.
-
-O plano de divisão e cada WAV confirmado são salvos em disco. A retomada reaproveita os blocos prontos, inclusive se o motor salvar o WAV e perder a resposta. Modelo, voz e precisão ficam preservados após a divisão. A união lê um segundo de áudio por vez, sem manter todos os resultados na RAM. Trabalhos antigos conservam seus trechos e checkpoints; a nova política vale para novas gerações.
-
 ## Fluxo simplificado e exclusão de vários itens
 
 1. Escolha uma voz salva; para uma nova voz, clique em + Nova voz e envie a referência.
 2. Para criar áudio, digite o texto ou importe TXT/SRT. Para dublar, envie áudio/vídeo ou escolha da biblioteca. O áudio original é transcrito automaticamente, sem SRT obrigatório.
-3. Escolha o modelo, visível na tela. Ajustes de memória, ritmo e formato ficam recolhidos. Com o limite de 10 GiB, o padrão usa o modo econômico de Qwen 1.7B antes de começar; mantém o modelo durante todo o trabalho.
+3. Escolha o modelo e confira o resultado com uma prévia antes de gerar o áudio completo.
 4. Gere. O nome do arquivo é opcional; fica em Personalizar → Nome do áudio e projeto.
 
 Dublar vídeo preserva a imagem e substitui a faixa de voz. Dublar áudio gera um MP4 com fundo simples. Revisar falas, importar SRT e adicionar ambiente são opções avançadas, recolhidas por padrão. Escolher outro arquivo limpa as falas revisadas do anterior.

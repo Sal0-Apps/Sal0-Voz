@@ -27,13 +27,13 @@ class OmniVoiceEngine:
         torch.set_num_threads(max(1, int(os.getenv("SAL0_THREADS", "4"))))
         torch.set_num_interop_threads(1)
         folder = Path(request["model_path"])
-        if not all((folder / name).is_file() for name in CATALOG["omnivoice"]["files"]):
+        if not all((folder / name).is_file() for name in CATALOG[request.get("engine", "omnivoice")]["files"]):
             raise ValueError("Preparação do OmniVoice incompleta. Retome o download em Ajustes.")
         self.model = OmniVoice.from_pretrained(
             str(folder), device_map="cpu", dtype=torch.float32, attn_implementation="sdpa",
             local_files_only=True, low_cpu_mem_usage=True, load_asr=False,
         ).eval()
-        self.cache = Path(request["output"]).parent / "omnivoice-prompts"
+        self.cache = (s.DATA / "cache" if request.get("engine") == "omnivoice-br" else Path(request["output"]).parent) / "omnivoice-prompts"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.revision = request.get("model_revision")
         self.current_key, self.prompt = None, None
@@ -86,13 +86,15 @@ class OmniVoiceEngine:
             raise ValueError("Idioma de clonagem não disponível.")
         profile = request.get("omnivoice_profile", LEGACY_PROFILE)
         options = generation_options(profile)
-        maximum = profile == MAXIMUM_PROFILE
+        maximum = profile == MAXIMUM_PROFILE or request.get("engine") == "omnivoice-br"
+        if request.get("engine") == "omnivoice-br":
+            options["num_step"] = 16
         report("reference")
         with torch.inference_mode():
             prompt = self.reference_prompt(request["reference"], transcript, options["preprocess_prompt"])
         # A retry of the same unfinished part keeps its random seed even after
         # reloading the model. A newly submitted job receives a different seed.
-        seed = request.get("omnivoice_seed")
+        seed = request.get("omnivoice_seed", request.get("model_seed"))
         random_state = torch.random.fork_rng(devices=[]) if maximum and seed is not None else nullcontext()
         report("generating")
         with torch.inference_mode(), random_state, omnivoice_capacity(self.model) if maximum else nullcontext(), omnivoice_progress(self.model):

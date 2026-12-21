@@ -1,7 +1,8 @@
 """New engine settings frozen per job; never downgrade a resumed voice."""
 POCKET_PROFILE = "pocket-pt-24l-fp32-5-v1"
 DRAMA_PROFILE = "drama3-q4-f32-router-bf16-head-disk8-v1"
-PROFILES = {"pocket-pt": POCKET_PROFILE, "drama3": DRAMA_PROFILE}
+from .cpu_models import CPU_MODELS
+PROFILES = {**{k: k + "-v1" for k in CPU_MODELS}, "pocket-pt": POCKET_PROFILE, "drama3": DRAMA_PROFILE}
 
 
 def high_precision(project):

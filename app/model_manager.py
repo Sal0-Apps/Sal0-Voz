@@ -8,6 +8,18 @@ import time
 from . import storage as s
 from .catalog import CATALOG, installed, DEFAULT_MODELS
 from .model_access import access_token, redact
+from .cpu_models import CPU_MODELS, POCKET
+
+def auto_models():
+    raw = os.getenv("SAL0_AUTO_MODELS")
+    selected = tuple(x.strip() for x in raw.split(",") if x.strip()) if raw is not None else DEFAULT_AUTO_MODELS
+    # Existing Compose deployments retain the previous image's exact defaults.
+    if selected in (("qwen-1.7b", "qwen-0.6b", "whisper-large-v3-turbo"),
+                    ("qwen-1.7b", "whisper-large-v3-turbo")):
+        selected = DEFAULT_AUTO_MODELS
+    return selected
+
+
 DEFAULT_AUTO_MODELS = DEFAULT_MODELS
 
 
@@ -27,7 +39,7 @@ class ModelManager:
             if row.get("status") == "downloading":
                 self._record(row["id"], status="queued", stage="Retomando download interrompido")
         if os.getenv("SAL0_AUTO_DOWNLOAD_MODELS","1").lower() not in {"0","false","no"}:
-            for ident in (x.strip() for x in os.getenv("SAL0_AUTO_MODELS",",".join(DEFAULT_AUTO_MODELS)).split(",")):
+            for ident in auto_models():
                 if ident and ident in CATALOG and "repo" in CATALOG[ident]:
                     current = self.status(ident)
                     if not current or current.get("status") != "cancelled":
@@ -61,6 +73,8 @@ class ModelManager:
                 return current  # Backoff is handled by loop; manual retry resets attempts.
             if not accept_license: raise ValueError("Confirme a licença do modelo antes de iniciar o download.")
             if CATALOG[ident].get("gated") and not access_token():
+                if automatic and ident == POCKET:
+                    return self._record(ident, status="access", stage="Aguardando acesso ao Hugging Face", retry_at=None, progress=0)
                 raise ValueError("Este modelo exige acesso no Hugging Face. Aceite os termos na página do Pocket TTS e salve um token de leitura em Ajustes → Modelos → Acesso ao Hugging Face.")
             result=self._record(ident,status="queued",stage="Aguardando download no servidor",progress=0,error=None,automatic=automatic,started=None,finished=None,attempt=0,retry_at=None)
             self.wake.set(); return result
@@ -198,11 +212,13 @@ class ModelManager:
             except Exception as exc:
                 current=self.status(ident) or {}
                 if current.get("status")!="cancelled":
-                    retry = getattr(exc, "transient", False) or (current.get("automatic") and current.get("attempt",1)<3)
+                    retry = current.get("attempt", 1) <= 3 and (getattr(exc, "transient", False) or current.get("automatic"))
                     self._record(ident,status="failed",stage="Conexão interrompida; uma nova tentativa será feita" if retry else "Não foi possível preparar o modelo. Tente novamente.",error=redact(str(exc))[-4000:],finished=time.time(),retry_at=time.time()+min(300,30*2**min(4,max(0,current.get("attempt",1)-1))) if retry else None)
     def snapshot(self):
         result=[]
         for item in installed():
+            if (item.get("clone") and item["id"] not in CPU_MODELS) or item.get("download_only"):
+                item["legacy"] = True
             download=self.status(item["id"])
             if download: item["download"]=download
             result.append(item)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import psutil
 from . import storage as s
+from .model_access import access_token
 from .catalog import CATALOG, runtime, require, model_files, models_needed, DEFAULT_ASR_MODEL, is_clone, needs_reference_text
 from .engine_session import EngineSession
 from .engine_policy import choose_profile, MemoryUnavailable
@@ -25,6 +26,7 @@ from .script import subtitles, split_text
 from .reactions import caption, synthesis_text, render_policy
 from .omnivoice_quality import LEGACY_PROFILE, maximum_quality
 from .quality_profiles import PROFILES, high_precision
+from .cpu_models import CPU_MODELS
 from .telegram import enqueue_job_notification
 
 class Interrupted(Exception):
@@ -53,6 +55,8 @@ class Worker:
         for status in ("failed", "paused"):
             for ident in s.job_ids(status):
                 saved = s.get("job", ident)
+                if saved.get("retry_exhausted"):
+                    continue
                 detail = (str(saved.get("error") or "") + " " + str(saved.get("stage") or "")).lower()
                 terms = ("out of memory", "defaultcpuallocator", "not enough memory", "std::bad_alloc",
                          "aguardando ram", "memória livre insuficiente", "memória do container próxima",
@@ -149,6 +153,15 @@ class Worker:
         state = s.job_state(ident)
         if state["status"] != "running":
             raise Interrupted()
+        if time.monotonic() - getattr(self, "metric_time", float("inf")) >= 2:
+            self.metric_time = time.monotonic()
+            try:
+                parent = psutil.Process()
+                used = sum(p.memory_info().rss for p in [parent, *parent.children(recursive=True)])
+                self.peak_memory = max(self.peak_memory, used)
+                self.update(ident, ram_mb=round(used/1024**2), peak_ram_mb=round(self.peak_memory/1024**2))
+            except psutil.Error:
+                pass
         minimum = int(os.getenv("SAL0_MIN_FREE_MB", "512")) * 1024**2
         if shutil.disk_usage(s.DATA).free < minimum:
             self.update(ident, status="paused", stage="Libere espaço em disco e retome")
@@ -234,6 +247,11 @@ class Worker:
             saved += len(list(folder.glob("raw-*.part-*.json")))
             previous = job.get("consecutive_retries", 0) if saved <= job.get("retry_checkpoint_count", -1) else 0
             consecutive = previous + 1
+            if consecutive > 3:
+                self.update(ident, status="failed", stage="Três retomadas sem avanço. Revise o erro antes de retomar.",
+                            error=str(exc)[-2000:], retry_at=None, retry_exhausted=True,
+                            waiting_memory=waiting_memory, snapshot=project)
+                return
             delay = min(300, 5 * 2**min(consecutive-1, 6))
             stage = f"Retomada automática em {delay}s · {saved} trechos salvos"
             if waiting_memory:
@@ -258,13 +276,16 @@ class Worker:
                         continue
                     try:
                         project = candidate["snapshot"]
+                        if project.get("mode") not in {"asr", "tts", "dub"}:
+                            raise ValueError("Projeto incompleto na fila.")
                         folder = s.DATA / "jobs" / candidate["id"]
                         locked = self.speech_started(project, folder)
                         profile = choose_profile(project, locked=locked)
                         if profile:
                             project.setdefault("requested_engine", project["engine"])
                             project.update(engine=profile["engine"], dtype=profile["dtype"])
-                            self.update(candidate["id"], snapshot=project, profile=profile, waiting_memory=None)
+                            if candidate.get("profile") != profile or candidate.get("waiting_memory"):
+                                self.update(candidate["id"], snapshot=project, profile=profile, waiting_memory=None, memory_since=None)
                         needed = models_needed(project)
                         waiting = []
                         models = {}
@@ -274,6 +295,10 @@ class Worker:
                             except ValueError:
                                 if engine == "diagnostic":
                                     raise
+                                if engine in {"qwen-1.7b", "qwen-0.6b", "voxcpm2", "drama3", "chatterbox-pt-br"}:
+                                    raise ValueError("Perfil antigo indisponível. Abra o projeto e escolha um dos novos modelos.")
+                                if engine in CPU_MODELS and CATALOG[engine].get("gated") and not access_token():
+                                    raise ValueError("Autorize o Pocket nos ajustes de modelos e retome o trabalho.")
                                 download = model_manager.status(engine) or {}
                                 if download.get("status") == "completed" and model_files(engine)[0] is not None:
                                     raise ValueError("Os arquivos chegaram, mas o ambiente do modelo não está pronto. Atualize a imagem do aplicativo.")
@@ -294,7 +319,13 @@ class Worker:
                         job = candidate
                         break
                     except MemoryUnavailable as exc:
-                        self.update(candidate["id"], stage=str(exc), waiting_memory={"required_gib": exc.required, "available_gib": round(exc.available, 1)})
+                        since = candidate.get("memory_since") or time.time()
+                        if time.time() - since >= 180:
+                            self.update(candidate["id"], status="paused", stage="Memória insuficiente por 3 minutos. Libere RAM e retome.",
+                                        error=str(exc), retry_exhausted=True, retry_at=None)
+                        else:
+                            self.update(candidate["id"], stage=str(exc), memory_since=since, retry_at=time.time()+10,
+                                        waiting_memory={"required_gib": exc.required, "available_gib": round(exc.available, 1)})
                     except Exception as exc:
                         self.update(candidate["id"], status="failed", stage="Não foi possível preparar este trabalho: " + str(exc), error=str(exc))
                 if job:
@@ -305,6 +336,10 @@ class Worker:
                 continue
             ident = job["id"]
             started = time.monotonic()
+            self.peak_memory = 0
+            self.metric_time = 0
+            self.generated_audio = 0
+            self.synthesis_time = 0
             try:
                 self.execute(job)
                 with self.lock:
@@ -422,6 +457,11 @@ class Worker:
             for stale in folder.glob(output.stem+".part-*"):
                 stale.unlink(missing_ok=True)
             plan_path.unlink(missing_ok=True)
+        if request["engine"] in CPU_MODELS and not request.get("reaction") and not plan_path.exists():
+            chunks = list(split_text(request["text"], maximum=160))
+            if len(chunks) > 1:
+                plan["parts"] = [{"key": f"0-{i}", "text": chunk} for i, chunk in enumerate(chunks)]
+                s.atomic_json(plan_path, plan)
         paths = []
         start, span, label = self.progress_scope
         total_chars = max(1, sum(len(part["text"]) for part in plan["parts"]))
@@ -433,7 +473,16 @@ class Worker:
             target = output if part["key"] == "0" else output.with_name(output.stem+".part-"+part["key"]+".wav")
             if not audio_valid(target):
                 try:
+                    before = time.monotonic()
                     self.engine(ident, {**request, "text":part["text"], "output":str(target)}, folder)
+                    if request["engine"] in CPU_MODELS:
+                        with wave.open(str(target), "rb") as audio:
+                            seconds = audio.getnframes()/audio.getframerate()
+                        self.generated_audio = getattr(self, "generated_audio", 0) + seconds
+                        self.synthesis_time = getattr(self, "synthesis_time", 0) + time.monotonic() - before
+                        self.update(ident, generated_seconds=round(self.generated_audio, 2),
+                                    synthesis_seconds=round(self.synthesis_time, 2),
+                                    speed=round(self.generated_audio / max(0.001, self.synthesis_time), 4))
                 except (MemoryUnavailable, TextCapacityExceeded) as exc:
                     # A failure while loading the model is not caused by text.
                     # A confirmed WAV is already complete even if its reply failed.
@@ -687,10 +736,13 @@ class Worker:
             # MPEG-2 MP3 and AAC-LC at native 24 kHz mono top out at 160/144k;
             # larger requests are silently limited by the encoders.
             encoding = {"mp3": ["-b:a", "320k" if sample_rate >= 32000 else "160k", "-compression_level", "0"], "opus": ["-b:a", "192k", "-compression_level", "10"]}.get(extension, []) if high_precision(project) else []
-            args = ffargs("-i", joined, "-c:a", codec, *encoding, temporary)
+            args = ffargs("-i", joined, *(["-t", "5"] if project.get("preview") else []), "-c:a", codec, *encoding, temporary)
         self.update(ident, progress=95, stage="Exportando o arquivo final")
         self.run(ident, args)
         os.replace(temporary, output)
+        if project.get("preview"):
+            self.update(ident, outputs=[{"path": output.relative_to(s.DATA).as_posix(), "name": project["output_name"]+".wav", "type": "audio"}])
+            return
         self.finish_subtitles(ident, cues, [{"path": output.relative_to(s.DATA).as_posix(), "name": f"{project.get('output_name', project['name'])}.{extension}", "type": "video" if extension=="mp4" else "audio"}])
 
     def prepare_dubbing(self, ident, project, folder):

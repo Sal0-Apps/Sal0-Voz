@@ -44,6 +44,7 @@ def test_installed_models_survive_manager_recreation_without_download(data, tmp_
     monkeypatch.delenv("SAL0_AUTO_MODELS", raising=False)
     monkeypatch.setenv("SAL0_BUNDLED_MODELS", str(tmp_path / "empty-image"))
     monkeypatch.setattr(catalog, "runtime", lambda _: sys.executable)
+    monkeypatch.setattr(catalog, "runtime_binary", lambda _: None)
     for ident in DEFAULT_MODELS:
         folder = data / "models" / ident
         folder.mkdir()
@@ -85,7 +86,7 @@ def test_http_startup_does_not_wait_for_model_download(data, tmp_path, monkeypat
         assert client.post("/api/auth/setup", json={"password": "test-password-123"}).status_code == 200
         models = {item["id"]: item for item in client.get("/api/models").json()}
         assert all(not models[ident]["available"] for ident in DEFAULT_MODELS)
-        assert {models[ident]["download"]["status"] for ident in DEFAULT_MODELS} == {"queued", "downloading"}
+        assert {models[ident]["download"]["status"] for ident in DEFAULT_MODELS} == {"queued", "downloading", "access"}
         assert "download" not in models["qwen-0.6b"]
         assert client.get("/api/jobs").json() == []
     assert not manager.thread.is_alive()
@@ -156,30 +157,30 @@ def test_old_queued_job_rechecks_model_files(data, tmp_path, monkeypatch, weight
     monkeypatch.setenv("SAL0_BUNDLED_MODELS", str(tmp_path / "empty-image"))
     monkeypatch.setenv("SAL0_ENGINES", str(tmp_path / "empty-runtimes"))
     if weights_present:
-        folder = data / "models" / "qwen-0.6b"
+        folder = data / "models" / "moss-nano"
         folder.mkdir()
         (folder / "weights.bin").write_bytes(b"persisted substitute")
         s.atomic_json(folder / "manifest.json", {
-            "revision": CATALOG["qwen-0.6b"]["revision"], "files": {"weights.bin": s.digest(folder / "weights.bin")},
+            "revision": CATALOG["moss-nano"]["revision"], "files": {"weights.bin": s.digest(folder / "weights.bin")},
             "file_sizes": {"weights.bin": (folder / "weights.bin").stat().st_size},
         })
     manager = ModelManager()
-    manager._record("qwen-0.6b", status="completed", progress=100)
+    manager._record("moss-nano", status="completed", progress=100)
     monkeypatch.setattr(module, "model_manager", manager)
     monkeypatch.setattr(module, "choose_profile", lambda *args, **kwargs: None)
     worker = module.Worker()
-    pending = s.put("job", {"status": "queued", "snapshot": {"mode": "tts", "engine": "qwen-0.6b"}})
+    pending = s.put("job", {"status": "queued", "snapshot": {"mode": "tts", "engine": "moss-nano"}})
     monkeypatch.setattr(worker.wake, "wait", lambda _: worker.stop_event.set())
     monkeypatch.setattr(worker, "execute", lambda _: pytest.fail("Wait until the weights are downloaded"))
     worker.loop()
     job = s.get("job", pending["id"])
     if weights_present:
         assert job["status"] == "failed" and "ambiente do modelo" in job["error"]
-        assert manager.status("qwen-0.6b")["status"] == "completed"
+        assert manager.status("moss-nano")["status"] == "completed"
     else:
-        assert job["status"] == "queued" and job["waiting_models"] == ["qwen-0.6b"]
-        assert manager.status("qwen-0.6b")["status"] == "queued"
-        assert manager.status("qwen-0.6b")["automatic"] is True
+        assert job["status"] == "queued" and job["waiting_models"] == ["moss-nano"]
+        assert manager.status("moss-nano")["status"] == "queued"
+        assert manager.status("moss-nano")["automatic"] is True
 
 
 def test_other_user_cannot_reference_admin_media(owner):

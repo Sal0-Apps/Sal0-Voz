@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const defaultClone = "qwen-1.7b";
+const defaultClone = "moss-nano";
 const defaultAsr = "whisper-large-v3-turbo";
 const isClone = ident => !!state.models.find(model=>model.id===ident)?.clone;
 const state = {mode:"tts", projectId:null, characterId:null, models:[], characters:[], media:[], projects:[], jobs:[], cues:[], reactions:[], characterReactions:{}, configured:false, user:{}, uploads:0, submitting:false, jobsLimit:50, mediaLimit:100, charactersLimit:100};
@@ -37,6 +37,12 @@ function jobProgress(job){
     }
     if(detail.started)info+='<p class="hint">Nesta etapa: '+formatElapsed(Math.max(0,Date.now()/1000-detail.started))+'.</p>';
   }
+  if(job.speed>0){
+    const eta=job.status==="running"&&percent>0&&percent<85&&job.started
+      ? Math.max(0,Date.now()/1000-job.started)*(85-percent)/percent : 0;
+    info+='<p class="hint">'+Number(job.speed).toLocaleString("pt-BR",{maximumSignificantDigits:3})+'× tempo real · '+formatElapsed(job.generated_seconds)+' de voz em '+formatElapsed(job.synthesis_seconds)+(eta?' · cerca de '+formatElapsed(eta)+' para terminar a fala':'')+'</p>';
+  }
+  if(job.peak_ram_mb)info+='<p class="hint">'+(job.status==="running"?'RAM estimada '+Number(job.ram_mb)+' MiB · ':'')+'Pico estimado '+Number(job.peak_ram_mb)+' MiB</p>';
   const bar='<progress max="100" '+(percent||job.status!=="running"?'value="'+percent+'"':'')+' aria-label="Progresso estimado da tarefa"></progress>';
   const summary=job.status==="completed"?"Concluído":percent>0?percent+"% da tarefa · estimativa":label==="<1%"?"<1% da tarefa · estimativa":label;
   return {percent,label,summary,bar,info:info?'<div class="progress-detail">'+info+'</div>':""};
@@ -82,6 +88,7 @@ $("open-help").onclick=()=>$("help-dialog").showModal();$("close-help").onclick=
 function setMode(mode){
   if(mode==="convert"){toast("Conversão direta de voz aguarda integração e validação em CPU. Não será substituída por transcrição + TTS.");return;}
   state.mode=mode;
+  $("sample-actions").hidden=mode!=="tts";
   $("voice-step").hidden=mode==="asr";
   $("voice-choice").parentElement.hidden=mode==="asr";
   updateVoiceChoice();
@@ -141,11 +148,32 @@ $("project-form").addEventListener("submit",safe(async event=>{
   event.preventDefault();if(state.submitting||state.uploads)return;
   if(state.mode==="tts"&&!$("script").value.trim()){$("script").focus();throw Error("No passo 2, digite o texto ou importe um arquivo.");}
   if(state.mode!=="tts"&&!$("source-media").value){$("source-upload").closest("label").focus();throw Error("Escolha o áudio ou vídeo no passo "+(state.mode==="asr"?1:2)+".");}
+  const compare=event.submitter?.id==="compare-voices";
+  const sample=compare||event.submitter?.id==="sample-voice";
+  const ready=state.models.filter(m=>m.clone&&m.available&&(!m.languages||m.languages.includes($("language").value)));
+  if(compare&&ready.length<2)throw Error("Prepare pelo menos dois modelos compatíveis em Ajustes → Modelos.");
   state.submitting=true;state.createScreen="sending";updateGenerateState();renderCreationScreen();
   let acknowledged=false;
   try{
     if(state.mode!=="asr" && isClone($("engine").value) && $("reference-upload").files[0])await saveQuickReference();
-    const project=await saveProject(false);const response=await post("/projects/"+project.id+"/generate");
+    const project=await saveProject(false);
+    const endpoint="/projects/"+project.id+"/generate";
+    if(compare){
+      let count=0;
+      try{
+        for(const m of ready){
+          await post(endpoint+"?preview=true&compare="+encodeURIComponent(m.id));
+          count++;
+        }
+      }finally{
+        acknowledged=count>0;state.createScreen="editor";state.currentJobId=null;
+        await loadJobs();
+        if(count)$("queue-toggle").click();
+      }
+      toast(count+" prévias na fila. Compare os tempos e ouça as vozes em Resultados.");
+      return;
+    }
+    const response=await post(endpoint+(sample?"?preview=true":""));
     acknowledged=true;state.currentJobId=response.id;state.createScreen="job";
     state.jobs.unshift({id:response.id,project_id:project.id,name:project.audio_name||project.name,status:"queued",stage:"Aguardando o servidor",progress:0,outputs:[]});
     renderJobs();
@@ -156,6 +184,7 @@ $("project-form").addEventListener("submit",safe(async event=>{
 function updateGenerateState(){
   const catalogReady=state.models.some(m=>m.id===(state.mode==="asr"?$("asr-engine").value:$("engine").value));
   $("generate").disabled=state.submitting||state.uploads>0||!catalogReady;
+  $("sample-voice").disabled=$("compare-voices").disabled=$("generate").disabled;
   $("generate").textContent=state.submitting?"Enviando…":state.uploads?"Enviando arquivo…":!catalogReady?"Conectando…":{tts:"Gerar áudio",asr:"Gerar legendas",dub:"Gerar vídeo dublado"}[state.mode];
   document.querySelectorAll("[data-mode]").forEach(b=>b.disabled=state.submitting);
 }
@@ -178,7 +207,7 @@ function modelNotice(){
   updateOptionsSummary();
 }
 function shortModelName(model){return {"pocket-pt":"Pocket PT · 24 camadas FP32",drama3:"Drama 3 CPU · experimental Q4","drama3-original":"Drama 3 original · pesos para GPU","qwen-1.7b":"Qwen 1.7B","qwen-0.6b":"Qwen 0.6B",omnivoice:"OmniVoice 0.6B",voxcpm2:"VoxCPM2 2B","chatterbox-pt-br":"Chatterbox pt-BR",diagnostic:"Voz de teste","whisper-large-v3-turbo":"Whisper large-v3-turbo","whisper-large-v3":"Whisper large-v3","whisper-medium":"Whisper medium"}[model.id]||model.name;}
-function updateOptionsSummary(){const parts=[];if($("engine").value==="voxcpm2"&&$("voice-style").value!=="natural")parts.push($("voice-style").selectedOptions[0].textContent);if(state.mode==="tts")parts.push($("format").value.toUpperCase());if($("rate").value!=="1"&&state.mode!=="asr")parts.push(Number($("rate").value).toFixed(2)+"×");if($("language").value!=="pt-BR")parts.push("English");$("options-summary").textContent=parts.join(" · ")||"Opcional";}
+function updateOptionsSummary(){const parts=[];if(["kitten-2","voxcpm2"].includes($("engine").value)&&$("voice-style").value!=="natural")parts.push($("voice-style").selectedOptions[0].textContent);if(state.mode==="tts")parts.push($("format").value.toUpperCase());if($("rate").value!=="1"&&state.mode!=="asr")parts.push(Number($("rate").value).toFixed(2)+"×");if($("language").value!=="pt-BR")parts.push("English");$("options-summary").textContent=parts.join(" · ")||"Opcional";}
 $("project-form").addEventListener("change",updateOptionsSummary);
 $("expressiveness").addEventListener("input",()=>{$("expression-value").textContent=Number($("expressiveness").value).toFixed(2);});
 $("download-selected-model").onclick=safe(async()=>{
@@ -206,10 +235,10 @@ async function loadModels(){
   const models=await api("/models");
   const selectedEngine=$("engine").value||defaultClone;
   const selectedAsr=$("asr-engine").value||defaultAsr;
-  state.models=models;
+  state.models=models.filter(m=>!m.legacy);
   fillOptions($("engine"),state.models.filter(x=>x.kind==="tts"),null,x=>shortModelName(x)+(x.available?"":" · baixar"));
   fillOptions($("asr-engine"),state.models.filter(x=>x.kind==="asr"),null,x=>shortModelName(x)+(x.available?"":" · baixar"));
-  $("engine").value=selectedEngine;
+  $("engine").value=state.models.some(m=>m.id===selectedEngine)?selectedEngine:(state.models.find(m=>m.clone)?.id||"diagnostic");
   $("asr-engine").value=selectedAsr;
   modelNotice();renderPreparation();updateGenerateState();
   if(!$("view-settings").hidden)renderModelList();
@@ -221,9 +250,14 @@ async function loadProject(p,options={}){
   for(const [key,id] of Object.entries({name:"project-name",text:"script",language:"language",engine:"engine",asr_engine:"asr-engine",character_id:"character",media_id:"source-media",background_id:"background-media",rate:"rate",format:"format"})){
     if(p[key]!==undefined)$(id).value=p[key]??"";
   }
+  if(!$("engine").value&&p.engine&&isClone(defaultClone)){
+    $("engine").value=defaultClone;
+    toast("O perfil antigo saiu do catálogo. Confira o modelo antes de gerar.");
+  }
   $("audio-name").value=p.audio_name||"";$("adaptive-memory").checked=p.adaptive_memory!==false;
   $("expressiveness").value=p.expressiveness??0.7;
   $("voice-style").value=p.voice_style||"natural";
+  if(!$("voice-style").value)$("voice-style").value="natural";
   state.sourceId=$("source-media").value;$("source-upload").value="";
   $("voice-choice").value=$("engine").value==="diagnostic"?"simple":"clone";
   if(isClone($("engine").value))state.cloneEngine=$("engine").value;
@@ -362,7 +396,7 @@ function renderModelList(){
   list.innerHTML=state.models.map(m=>{
     const d=m.download||{},busy=["queued","downloading"].includes(d.status)||!!d.retry_at;
     const action=m.available||m.id==="diagnostic"?"":busy?'<button class="quiet" data-model-cancel="'+m.id+'">Pausar download</button>':'<button class="secondary" data-model-download="'+m.id+'">'+(d.status==="failed"||d.status==="cancelled"?'Tentar novamente':'Preparar este modelo')+'</button>';
-    const label=m.available?(m.download_only?"Pesos baixados":m.source==="bundled"?"Incluído no app":"Pronto"):d.retry_at?"Nova tentativa agendada":d.status==="failed"?"Precisa de atenção":busy?(d.status==="downloading"?"Baixando":"Na fila"):"Não instalado";
+    const label=m.available?(m.download_only?"Pesos baixados":m.source==="bundled"?"Incluído no app":"Pronto"):d.retry_at?"Nova tentativa agendada":d.status==="access"?"Aguardando acesso":d.status==="failed"?"Precisa de atenção":busy?(d.status==="downloading"?"Baixando":"Na fila"):"Não instalado";
     return '<div class="model-row"><div class="model-heading"><h3>'+escapeHTML(shortModelName(m))+'</h3><span class="badge">'+label+'</span></div><p>'+escapeHTML(m.download_only?'Somente download dos pesos · requer servidor com GPU':m.kind==='asr'?'Transcrição':m.clone?'Clonagem de voz'+(m.experimental?' · perfil com quantização explícita':''):'Voz de diagnóstico')+(m.download_gib?' · cerca de '+m.download_gib+' GiB':'')+'</p><details class="model-details" data-model-details="'+m.id+'"'+(expanded.has(m.id)?' open':'')+'><summary>Sobre o modelo</summary><p>'+escapeHTML(m.notice)+'</p><p>'+escapeHTML(m.license)+' · '+escapeHTML(m.revision?m.revision.slice(0,12):"Preparação pendente")+'</p>'+(m.access_url?'<a href="'+escapeHTML(m.access_url)+'" target="_blank" rel="noopener noreferrer">Liberar acesso no Hugging Face</a>':'')+'</details>'+(busy?'<progress max="100" value="'+(d.progress||0)+'"></progress><p>'+escapeHTML(downloadText(d))+'</p>':'')+(d.error?'<details class="download-error"><summary>Ver o erro da preparação</summary><pre>'+escapeHTML(d.error)+'</pre></details>':'')+'<div class="item-actions">'+action+'</div></div>';
   }).join("");
   document.querySelectorAll("[data-model-download]").forEach(b=>b.onclick=safe(async()=>{await post("/models/"+b.dataset.modelDownload+"/download",{accept_license:true});toast("O servidor vai preparar o modelo. Os trabalhos aguardando continuam automaticamente.");await loadModels();await loadDiagnostics();}));
@@ -640,7 +674,7 @@ function renderCurrentResult(){
   const previousDial=box.querySelector('.result-heading>.sal0-component');
   const previousPlayer=box.querySelector('audio,video'),previousWave=previousPlayer?.previousElementSibling;
   const index=(job.outputs||[]).findIndex(o=>["audio","video"].includes(o.type)),type=index>=0?job.outputs[index].type:null;
-  const stage=job.status==="failed"?"A tarefa foi interrompida. Tente novamente ou abra os detalhes.":job.stage;
+  const stage=job.status==="failed"?(job.stage||"A tarefa foi interrompida. Abra os detalhes."):job.stage;
   box.innerHTML='<div class="result-heading"><h2>'+escapeHTML(statuses[job.status])+'</h2><strong'+(progress.percent===0?' class="progress-pending"':'')+'>'+escapeHTML(progress.label)+'</strong></div><h3 class="result-name">'+escapeHTML(job.name)+'</h3><p class="result-stage">'+escapeHTML(stage)+'</p>'+progress.info+progress.bar+'<div class="result-meta"><span>'+escapeHTML(progress.summary)+'</span><span>'+elapsed+'</span></div>'+(type?'<'+type+' controls preload="none" src="/api/jobs/'+job.id+'/output/'+index+'"></'+type+'>':'')+'<div class="result-downloads">'+outputHTML(job)+'</div><div class="item-actions result-actions">'+(['queued','running'].includes(job.status)?'<button type="button" class="secondary" id="pause-current">Pausar</button><button type="button" class="danger" id="cancel-current">Cancelar</button>':'')+(['paused','failed','cancelled'].includes(job.status)?'<button type="button" class="primary" id="retry-current">Retomar</button>':'')+'<button type="button" class="primary" id="add-another">Adicionar outro</button>'+(canReturn?'<button type="button" class="quiet" id="back-to-draft">Voltar à criação</button>':'')+'</div><details id="result-details" class="compact-details"><summary>Detalhes</summary>'+(job.profile?'<p class="hint">'+escapeHTML(job.profile.name)+'</p>':'')+(job.status==='failed'?'<p class="job-error">'+escapeHTML(job.stage)+'</p>':'')+'<button type="button" id="diagnose-current" class="text-button">Ver diagnóstico</button></details>';
   if(previousDial){const heading=box.querySelector('.result-heading');heading.classList.add('sal0-process-heading');heading.prepend(previousDial);}
   const nextPlayer=box.querySelector('audio,video');if(previousPlayer&&nextPlayer&&previousPlayer.tagName===nextPlayer.tagName&&previousPlayer.getAttribute('src')===nextPlayer.getAttribute('src')){nextPlayer.replaceWith(previousPlayer);if(previousWave?.classList.contains('sal0-audio-wave'))previousPlayer.before(previousWave);}

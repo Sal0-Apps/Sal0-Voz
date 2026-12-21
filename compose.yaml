@@ -14,10 +14,10 @@ services:
     environment:
       TZ: America/Sao_Paulo
       SAL0_DATA: /data
-      SAL0_THREADS: "4"
-      OMP_NUM_THREADS: "4"
-      MKL_NUM_THREADS: "4"
-      OPENBLAS_NUM_THREADS: "4"
+      SAL0_THREADS: "3"
+      OMP_NUM_THREADS: "3"
+      MKL_NUM_THREADS: "3"
+      OPENBLAS_NUM_THREADS: "3"
       SAL0_MIN_FREE_MB: "512"
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
@@ -26,9 +26,9 @@ services:
       DO_NOT_TRACK: "1"
       PYANNOTE_METRICS_ENABLED: "0"
       SAL0_AUTO_DOWNLOAD_MODELS: "1"
-      SAL0_AUTO_MODELS: "qwen-1.7b,qwen-0.6b,whisper-large-v3-turbo"
+      SAL0_AUTO_MODELS: "moss-nano,whisper-large-v3-turbo,kitten-2,omnivoice-br,pocket-6"
     mem_limit: 12g
-    cpus: 4
+    cpus: 3
     stop_grace_period: 1m
     security_opt:
       - no-new-privileges:true
@@ -76,5 +76,5 @@ x-casaos:
   scheme: http
   index: /
   architectures: [amd64]
-  version: "0.3.1"
+  version: "0.6.0"
 

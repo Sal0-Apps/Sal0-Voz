@@ -247,7 +247,7 @@ def test_video_is_dubbed_without_srt_and_keeps_all_transcribed_text(owner,data,m
     response = owner.post('/api/projects/'+project['id']+'/generate')
     assert response.status_code == 200,response.text
     job = s.get('job',response.json()['id']);assert job['snapshot']['automatic_dub']
-    assert models_needed(job['snapshot']) == ['qwen-1.7b','whisper-large-v3-turbo']
+    assert models_needed(job['snapshot']) == ['moss-nano','whisper-large-v3-turbo']
     worker=Worker();calls=[]
     def engine(ident,request,folder):
         calls.append(request)
@@ -261,7 +261,7 @@ def test_video_is_dubbed_without_srt_and_keeps_all_transcribed_text(owner,data,m
     result = s.get('job',job['id'])
     assert result['cues'][0]['text'] == 'Todo o texto [literal]. Outra frase!'
     assert calls[0]['engine'] == 'whisper-large-v3-turbo'
-    assert [x['text'] for x in calls if x['engine']=='qwen-1.7b']==['Todo o texto [literal]. Outra frase!']
+    assert [x['text'] for x in calls if x['engine']=='moss-nano']==['Todo o texto [literal]. Outra frase!']
     assert calls[-1]['reference_text'] == 'Texto da referência.'
     info = probe(s.safe_path(result['outputs'][0]['path']))
     assert info['video'] and info['audio'] and abs(info['duration']-4) < .15

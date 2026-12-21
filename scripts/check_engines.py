@@ -9,7 +9,7 @@ def main():
     # A clone job may fail in the earlier ASR subprocess. Validate the shared
     # runner under every interpreter before checking individual backend packages.
     seen = set()
-    for engine in ("whisper-large-v3-turbo", "qwen-1.7b", "chatterbox-pt-br", "omnivoice", "voxcpm2", "pocket-pt", "drama3"):
+    for engine in ("whisper-large-v3-turbo", "moss-nano", "kitten-2", "omnivoice-br", "pocket-6"):
         executable = runtime(engine)
         if executable in seen:
             continue
@@ -28,26 +28,16 @@ def main():
                     "assert torch.version.cuda is None; print('OmniVoice CPU imports: PASS')"], check=True)
     subprocess.run([runtime("pocket-pt"), "-c",
                     "import torch, yaml, soundfile; from pocket_tts import TTSModel; "
-                    "from app.pocket_engine import PocketEngine; from app.drama3_engine import Drama3Engine; "
-                    "assert torch.version.cuda is None; print('Pocket/Drama 3 adapters: PASS (no weights)')"], check=True)
-    drama_binary = runtime_binary("drama3")
-    drama_env = os.environ.copy()
-    drama_env["LD_LIBRARY_PATH"] = str(drama_binary.parent)
-    drama_env["GGML_BACKEND_PATH"] = str(drama_binary.parent)
-    drama_help = subprocess.run([str(drama_binary), "--help"], capture_output=True, text=True, env=drama_env, check=False)
-    assert drama_help.returncode in (0, 1), drama_help.stderr
-    assert "--request-sequence" in drama_help.stdout and "--out-format" in drama_help.stdout, drama_help.stdout
-    loaders = subprocess.run([str(drama_binary), "--list-loaders", "--json"], capture_output=True, text=True, env=drama_env, check=True)
-    assert "fish_drama3" in loaders.stdout, loaders.stdout
-    print("Drama 3 native CPU CLI/loader: PASS (no weights)")
-    binary = runtime_binary("voxcpm2")
-    env = os.environ.copy()
-    env["LD_LIBRARY_PATH"] = str(binary.parent)
-    env["GGML_BACKEND_PATH"] = str(binary.parent)
-    help_result = subprocess.run([str(binary), "--help"], capture_output=True, text=True, env=env, check=False)
-    assert help_result.returncode in (0, 1), help_result.stderr
-    assert "--cpu" in help_result.stderr and "--prompt-text" in help_result.stderr, help_result.stderr
-    print("VoxCPM2 CPU/continuation CLI: PASS (no weights)")
+                    "from app.pocket_engine import PocketEngine; "
+                    "assert torch.version.cuda is None; print('Pocket adapters: PASS (no weights)')"], check=True)
+    subprocess.run([runtime("moss-nano"), "-c",
+                    "import ort_cpu_runtime, sentencepiece, soundfile; from app.moss_engine import MossEngine"], check=True)
+    subprocess.run([runtime("kitten-2"), "-c",
+                    "from kitten_ref import vocoder, speaker; from app.kitten_engine import environment; "
+                    "from app.catalog import runtime_binary; import subprocess; binary = runtime_binary('kitten-2'); "
+                    "assert (binary.parent / 'data/en/tagger.fst').is_file(); "
+                    "subprocess.run([str(binary), '--help'], env=environment(binary), check=True)"], check=True)
+    print("MOSS ONNX and Kitten C++: PASS")
 
 
 if __name__ == "__main__":

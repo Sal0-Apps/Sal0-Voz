@@ -215,7 +215,12 @@ def put_model_access(body: ModelAccess, request: Request):
     user = current_user(request)
     if user.get("role") != "admin":
         raise HTTPException(403, "Somente administradores podem configurar o acesso aos modelos.")
-    return model_access.save(user, token=body.token, clear=body.clear)
+    result = model_access.save(user, token=body.token, clear=body.clear)
+    if result["configured"] and not body.clear and os.getenv("SAL0_AUTO_DOWNLOAD_MODELS","1").lower() not in {"0","false","no"}:
+        from .model_manager import auto_models
+        if "pocket-6" in auto_models():
+            model_manager.request("pocket-6", accept_license=True)
+    return result
 
 
 @app.post("/api/models/{ident}/download")
@@ -235,7 +240,7 @@ def prepare_models():
         if job.get("status") == "queued" and job.get("snapshot", {}).get("mode"):
             needed.update(models_needed(job["snapshot"]))
     return [model_manager.request(ident, accept_license=True) for ident in sorted(needed)
-            if ident in CATALOG and "repo" in CATALOG[ident]]
+            if ident in CATALOG and "repo" in CATALOG[ident] and (not CATALOG[ident].get("gated") or model_access.access_token())]
 
 
 class TelegramConfig(BaseModel):
@@ -625,21 +630,38 @@ def snapshot(project, owner=None):
 
 @app.post("/api/projects/{ident}/generate")
 @catalog_write
-def generate(ident: str, request: Request):
+def generate(ident: str, request: Request, preview: bool = False, compare: str = ""):
     owner = current_user(request)
     project_record = s.get("project", ident)
     if not visible(project_record, owner):
         raise HTTPException(403, "Projeto pertence a outro usuário.")
+    if compare:
+        from .cpu_models import CPU_MODELS
+        if not preview or compare not in CPU_MODELS:
+            raise ValueError("Escolha um modelo para a prévia.")
+        project_record = {**project_record, "engine": compare}
     project = snapshot(project_record, owner)
     from .output_names import output_name
     project["output_name"] = output_name(project, owner["username"])
+    if preview:
+        if project["mode"] != "tts":
+            raise ValueError("Use Texto em voz para gerar a prévia.")
+        from .script import split_text
+        sample = next((part for part in project["segments"] if part.get("pause_ms") is None and not part.get("reaction")), None)
+        if not sample:
+            raise ValueError("Digite uma frase para a prévia.")
+        sample["text"] = next(split_text(sample["text"], maximum=80))
+        project.update(segments=[sample], preview=True, format="wav",
+                       output_name="Prévia · " + CATALOG[project["engine"]]["name"])
     waiting = False
     for engine in models_needed(project):
         model = model_for_job(engine, "asr" if engine.startswith("whisper-") else "tts")
         if model.get("available") is False:
+            if CATALOG[engine].get("gated") and not model_access.access_token():
+                raise ValueError("Autorize o Pocket em Ajustes → Modelos → Acesso ao Hugging Face.")
             waiting = True
             model_manager.request(engine, accept_license=True, automatic=True)
-    job = s.put("job", {"project_id": ident, "owner_username": owner["username"], "app_url": str(request.base_url).rstrip("/"), "name": project["output_name"], "snapshot": project, "status": "queued", "stage": "Aguardando modelo — o trabalho começará automaticamente" if waiting else "Aguardando executor", "progress": 0, "outputs": [], "created": time.time()})
+    job = s.put("job", {"project_id": ident, "preview": preview, "engine": project["engine"], "owner_username": owner["username"], "app_url": str(request.base_url).rstrip("/"), "name": project["output_name"], "snapshot": project, "status": "queued", "stage": "Aguardando modelo — o trabalho começará automaticamente" if waiting else "Aguardando executor", "progress": 0, "outputs": [], "created": time.time()})
     enqueue_job_notification(job)
     (s.DATA / "jobs" / job["id"]).mkdir(parents=True, exist_ok=True)
     worker.wake.set()
@@ -659,9 +681,9 @@ def job_action(ident: str, action: str, request: Request):
             engine = project.get("asr_engine") if project.get("mode") == "asr" else project.get("engine")
             download = model_manager.status(engine) if engine else None
             if download and download.get("status") in {"failed", "cancelled"}:
-                model_manager.request(engine, accept_license=True, automatic=True)
+                model_manager.request(engine, accept_license=True)
         status = {"pause": "paused", "resume": "queued", "cancel": "cancelled"}[action]
-        job = worker.update(ident, status=status, stage={"paused": "Pausado", "queued": "Aguardando retomada", "cancelled": "Cancelado"}[status], error=None, retry_at=None, consecutive_retries=0)
+        job = worker.update(ident, status=status, stage={"paused": "Pausado", "queued": "Aguardando retomada", "cancelled": "Cancelado"}[status], error=None, retry_at=None, consecutive_retries=0, retry_exhausted=False, memory_since=None)
     worker.wake.set()
     return {"id": ident, "status": status}
 

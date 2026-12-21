@@ -1,5 +1,6 @@
 """Interpretation instructions supported by VoxCPM2 cloning."""
 STYLES = {
+    "neutral": ("Neutro", "neutral tone"),
     "natural": ("Natural · seguir a gravação", ""),
     "happy": ("Alegre", "cheerful, joyful tone"),
     "sad": ("Triste", "sad, subdued tone"),
