@@ -10,6 +10,8 @@ O entrypoint prepara a pasta e inicia o serviço como usuário não privilegiado
 
 O Sal0 Voz prepara os pesos em segundo plano quando o contêiner inicia. Abra **Ajustes → Modelos** para acompanhar os downloads. A síntese usa a CPU e funciona sem rede depois da preparação.
 
+A imagem Linux bloqueia conexões IPv4 e IPv6 nos processos de síntese e transcrição. A interface e o gerenciador de downloads usam processos separados.
+
 | Perfil | Download aproximado | Quando usar |
 |---|---:|---|
 | MOSS-TTS Nano ONNX | 0,71 GiB | Padrão para texto e dublagem. Usa até 8 segundos de referência sem transcrição. |

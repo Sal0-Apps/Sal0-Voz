@@ -140,6 +140,9 @@ def error_reply(exc, request, retryable=False):
     reply(value)
 
 def main():
+    if os.getenv("SAL0_OFFLINE_INFERENCE") == "1":
+        from .offline import restrict_network
+        restrict_network()
     if sys.argv[1:] == ["--check-imports"]:
         # Exercise this exact module entry point in each isolated interpreter.
         # No request, backend initialization or model weights are needed.

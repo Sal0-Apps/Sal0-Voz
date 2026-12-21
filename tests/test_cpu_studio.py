@@ -63,3 +63,26 @@ def test_comparison_keeps_original_project(owner):
     assert s.get("project", project["id"]) == project
     assert owner.post(url+"?compare=kitten-2").status_code == 400
     assert owner.post(url+"?preview=true&compare=pocket-6").status_code == 400
+
+
+def test_offline_inference_in_child():
+    import ctypes.util
+    import subprocess
+    import sys
+    import pytest
+    if sys.platform != "linux" or not ctypes.util.find_library("seccomp"):
+        pytest.skip("Requires libseccomp in the Linux image")
+    subprocess.run([sys.executable, "-c", """
+import socket
+from app.offline import restrict_network
+restrict_network()
+for family in (socket.AF_INET, socket.AF_INET6):
+    try:
+        socket.socket(family)
+    except PermissionError:
+        continue
+    raise AssertionError("Internet socket allowed in offline mode")
+a, b = socket.socketpair()
+a.send(b'OK')
+assert b.recv(2) == b'OK'
+"""], check=True)

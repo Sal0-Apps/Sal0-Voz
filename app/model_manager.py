@@ -212,7 +212,7 @@ class ModelManager:
             except Exception as exc:
                 current=self.status(ident) or {}
                 if current.get("status")!="cancelled":
-                    retry = current.get("attempt", 1) <= 3 and (getattr(exc, "transient", False) or current.get("automatic"))
+                    retry = getattr(exc, "transient", False) or (current.get("automatic") and current.get("attempt", 1) <= 3)
                     self._record(ident,status="failed",stage="Conexão interrompida; uma nova tentativa será feita" if retry else "Não foi possível preparar o modelo. Tente novamente.",error=redact(str(exc))[-4000:],finished=time.time(),retry_at=time.time()+min(300,30*2**min(4,max(0,current.get("attempt",1)-1))) if retry else None)
     def snapshot(self):
         result=[]

@@ -24,7 +24,7 @@ RUN mkdir -p /sources/kitten_ref /sources/moss \
 FROM torch-base AS base
 LABEL org.opencontainers.image.title="Sal0 Voz" org.opencontainers.image.source="https://github.com/Sal0-Apps/Sal0-Voz"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng libsndfile1 libgomp1 sox gosu ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng libseccomp2 libsndfile1 libgomp1 sox gosu ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -53,7 +53,7 @@ COPY scripts ./scripts
 COPY MANUAL.md README.md THIRD_PARTY_NOTICES.md ./
 COPY licenses ./licenses
 RUN chmod +x scripts/entrypoint.sh
-ENV SAL0_AUTO_DOWNLOAD_MODELS=1 SAL0_DATA=/data SAL0_THREADS=3 OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 HF_HOME=/data/models/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 GRADIO_ANALYTICS_ENABLED=False DO_NOT_TRACK=1 PYANNOTE_METRICS_ENABLED=0 SAL0_ENGINES=/opt/engines
+ENV SAL0_OFFLINE_INFERENCE=1 SAL0_AUTO_DOWNLOAD_MODELS=1 SAL0_DATA=/data SAL0_THREADS=3 OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 HF_HOME=/data/models/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 GRADIO_ANALYTICS_ENABLED=False DO_NOT_TRACK=1 PYANNOTE_METRICS_ENABLED=0 SAL0_ENGINES=/opt/engines
 ENV OMP_WAIT_POLICY=PASSIVE KMP_BLOCKTIME=0 GOMP_SPINCOUNT=0 MALLOC_ARENA_MAX=2
 EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health',timeout=5)"
