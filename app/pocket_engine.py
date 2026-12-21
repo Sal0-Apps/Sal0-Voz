@@ -1,4 +1,4 @@
-"""Portuguese undistilled Pocket TTS, full FP32, local clone weights only."""
+"""Portuguese Pocket TTS, full FP32, local clone weights only."""
 from importlib.resources import files
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ from .resources import memory_available, release_temporary_memory, TextCapacityE
 class PocketEngine:
     def __init__(self, request):
         if request.get("dtype", "float32") != "float32":
-            raise ValueError("Pocket PT 24 camadas mantém FP32, sem quantização.")
+            raise ValueError("Pocket PT mantém FP32, sem quantização.")
         fast = request.get("engine") == "pocket-6"
         pack = "portuguese" if fast else "portuguese_24l"
         required = MEMORY_GIB[request.get("engine", "pocket-pt"), "float32"]

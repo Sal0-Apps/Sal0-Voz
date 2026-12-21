@@ -1,4 +1,4 @@
-# Manual do Sal0 Voz 0.6.0
+# Manual do Sal0 Voz 0.6.1
 
 ## Primeira instalação
 
@@ -7,6 +7,8 @@ O Compose do ZimaOS publica a porta **7886**, preservando a porta 7885 do Karaok
 O entrypoint prepara a pasta e inicia o serviço como usuário não privilegiado (UID 1000). Se restaurar arquivos com outro proprietário, ajuste as permissões do diretório de dados no servidor. Não use container privilegiado.
 
 ## Modelos e recursos em CPU
+
+Quando uma referência causa instabilidade numérica no Kitten, a geração tenta uma vez sem o trecho de contexto da gravação. O perfil da voz e a referência do decodificador continuam ativos, mas a entonação pode mudar.
 
 O Sal0 Voz prepara os pesos em segundo plano quando o contêiner inicia. Abra **Ajustes → Modelos** para acompanhar os downloads. A síntese usa a CPU e funciona sem rede depois da preparação.
 

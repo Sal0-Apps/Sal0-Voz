@@ -21,6 +21,10 @@ RUN mkdir -p /sources/kitten_ref /sources/moss \
  && cp /sources/LICENSE /native/licenses/KittenML-LICENSE \
  && cp /sources/moss/LICENSE /native/licenses/MOSS-LICENSE
 
+# Keep the expensive ggml kernels cached when changing sampler guards.
+COPY scripts/guard_kitten.py /tmp/guard_kitten.py
+RUN python /tmp/guard_kitten.py && cmake --build build --target kitten-tts --parallel 2 && cp build/bin/kitten-tts /native/bin/
+
 FROM torch-base AS base
 LABEL org.opencontainers.image.title="Sal0 Voz" org.opencontainers.image.source="https://github.com/Sal0-Apps/Sal0-Voz"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -59,4 +63,4 @@ EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health',timeout=5)"
 ENTRYPOINT ["/app/scripts/entrypoint.sh"]
 CMD ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","7860","--workers","1"]
-LABEL org.opencontainers.image.version="0.6.0"
+LABEL org.opencontainers.image.version="0.6.1"

@@ -86,3 +86,35 @@ a, b = socket.socketpair()
 a.send(b'OK')
 assert b.recv(2) == b'OK'
 """], check=True)
+
+
+def test_kitten_recovers_once_with_same_speaker_and_text(monkeypatch):
+    from subprocess import CompletedProcess
+    from app import kitten_engine as engine
+    from app.engine_progress import progress_to
+    import pytest
+
+    command = ["kitten-tts", "--offline", "--voice", "Sal0", "--text", "Olá!"]
+    attempts = []
+    events = []
+    def execute(args, **kwargs):
+        attempts.append(args)
+        if len(attempts) == 1:
+            return CompletedProcess(args, 1, stderr="kitten-tts: invalid logits\n")
+        return CompletedProcess(args, 0, stdout="ok")
+
+    monkeypatch.setattr(engine.subprocess, "run", execute)
+    with progress_to(events.append):
+        assert engine.run_native(command, {}).stdout == "ok"
+    assert attempts == [command, command + ["--no-reference"]]
+    assert events == [{"phase": "kitten_recovery"}]
+
+    for error, count in [("kitten-tts: no valid logits", 2), ("missing decoder", 1)]:
+        attempts.clear()
+        def fail(args, **kwargs):
+            attempts.append(args)
+            return CompletedProcess(args, 1, stderr=error)
+        monkeypatch.setattr(engine.subprocess, "run", fail)
+        with pytest.raises(ValueError):
+            engine.run_native(command, {})
+        assert len(attempts) == count

@@ -63,7 +63,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Preserve a pasta de dados e restrinja o acesso à instalação. A imagem usada pelo Compose é `ghcr.io/sal0-apps/sal0-voz:latest`. O workflow **CI e imagem Docker** verifica o código, a interface e a inicialização da imagem antes de publicar `latest`, a versão fixa `0.6.0` e o SHA do commit para rollback.
+Preserve a pasta de dados e restrinja o acesso à instalação. A imagem usada pelo Compose é `ghcr.io/sal0-apps/sal0-voz:latest`. O workflow **CI e imagem Docker** verifica o código, a interface e a inicialização da imagem antes de publicar `latest`, a versão fixa `0.6.1` e o SHA do commit para rollback.
 
 
 ## O que está implementado

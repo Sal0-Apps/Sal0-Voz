@@ -54,7 +54,22 @@ def prepare_voice(folder, reference, transcript, dest):
 
 def environment(binary):
     torch_lib = Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages/torch/lib"
-    return dict(os.environ, LD_LIBRARY_PATH=f"{binary.parent}:{torch_lib}", GGML_BACKEND_PATH=str(binary.parent))
+    return dict(os.environ, LD_LIBRARY_PATH=f"{binary.parent}:{torch_lib}")
+
+
+def run_native(command, env):
+    for attempt in range(2):
+        result = subprocess.run(command, capture_output=True, env=env, text=True)
+        if not result.returncode:
+            return result
+        if not result.stderr.rstrip().endswith(("kitten-tts: invalid logits", "kitten-tts: no valid logits")):
+            raise ValueError("Falha no KittenTTS 2. " + result.stderr[-800:])
+        if attempt == 0:
+            # Skip only the LM reference prompt. The projected speaker vector
+            # and the S3 decoder conditioning still come from the same voice.
+            report("kitten_recovery")
+            command = [*command, "--no-reference"]
+    raise ValueError("O Kitten não conseguiu reproduzir a voz. Tente outra gravação de referência.")
 
 
 class KittenEngine:
@@ -98,9 +113,7 @@ class KittenEngine:
             if request["language"] == "pt-BR":
                 command.append("--no-normalize")
             report("generating")
-            result = subprocess.run(command, capture_output=True, env=environment(self.binary), text=True)
-            if result.returncode:
-                raise ValueError("Falha no KittenTTS 2. " + result.stderr[-800:])
+            result = run_native(command, environment(self.binary))
             if any(not chunk["terminated"] for chunk in json.loads(result.stdout)["chunks"]):
                 raise TextCapacityExceeded("O Kitten atingiu o limite de geração do trecho.")
             report("writing")

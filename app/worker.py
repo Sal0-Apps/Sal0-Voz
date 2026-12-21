@@ -100,7 +100,8 @@ class Worker:
 
     def engine_progress(self, ident, event):
         """Persist measured activity; phase weights make the overall % an estimate."""
-        phases = {"loading": "Carregando o modelo na CPU", "reading": "Lendo o áudio",
+        phases = {"kitten_recovery": "Recuperando a fala com o perfil da mesma voz",
+                  "loading": "Carregando o modelo na CPU", "reading": "Lendo o áudio",
                   "reference": "Preparando a voz de referência", "generating": "Gerando a fala",
                   "sampling": "Calculando a fala", "decoding": "Convertendo a fala em áudio",
                   "writing": "Salvando o resultado", "transcribing": "Transcrevendo o áudio"}
