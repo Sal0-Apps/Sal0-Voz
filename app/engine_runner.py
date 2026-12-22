@@ -173,13 +173,16 @@ def run_request(request, serving):
         try:
             report("loading")
             with contextlib.redirect_stdout(sys.stderr):
-                if request["engine"] == "moss-nano":
+                if request["engine"] == "f5-br":
+                    from .f5_engine import F5Engine
+                    engine = F5Engine(request)
+                elif request["engine"] == "moss-nano":
                     from .moss_engine import MossEngine
                     engine = MossEngine(request)
                 elif request["engine"] == "kitten-2":
                     from .kitten_engine import KittenEngine
                     engine = KittenEngine(request)
-                elif request["engine"] in {"pocket-pt", "pocket-6"}:
+                elif request["engine"] in {"pocket-pt", "pocket-6", "pocket-24"}:
                     from .pocket_engine import PocketEngine
                     engine = PocketEngine(request)
                 elif request["engine"] == "drama3":

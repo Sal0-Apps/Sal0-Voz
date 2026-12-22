@@ -1,0 +1,10 @@
+# Inference only. Torch, torchaudio, librosa, soundfile and safetensors share the CPU runtime.
+vocos==0.1.0
+encodec==0.1.1
+torchdiffeq==0.2.5
+scipy==1.15.3
+x-transformers==1.44.8
+einx==0.3.0
+loguru==0.7.3
+rjieba==0.1.13
+pypinyin==0.55.0

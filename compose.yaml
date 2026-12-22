@@ -26,7 +26,7 @@ services:
       DO_NOT_TRACK: "1"
       PYANNOTE_METRICS_ENABLED: "0"
       SAL0_AUTO_DOWNLOAD_MODELS: "1"
-      SAL0_AUTO_MODELS: "moss-nano,whisper-large-v3-turbo,kitten-2,omnivoice-br,pocket-6"
+      SAL0_AUTO_MODELS: "moss-nano,whisper-large-v3-turbo,kitten-2,omnivoice-br,f5-br,pocket-6,pocket-24"
     mem_limit: 12g
     cpus: 3
     stop_grace_period: 1m
@@ -76,5 +76,5 @@ x-casaos:
   scheme: http
   index: /
   architectures: [amd64]
-  version: "0.6.1"
+  version: "0.7.0"
 

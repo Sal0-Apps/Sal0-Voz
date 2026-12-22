@@ -2,14 +2,15 @@
 
 A identidade de cores e organização foi inspirada no [Sal0 Karaokê](https://github.com/Sal0-Apps/Sal0-Karaoke). O código deste app e o ícone vetorial foram criados para Sal0 Voz; não foram copiados módulos do Karaokê.
 
-## Perfis da versão 0.6
+## Perfis da versão 0.7
 
 O [catálogo de CPU](app/cpu_models.py) registra as revisões dos pesos, tokenizadores e licenças. A imagem contém os motores. O aplicativo instala os pesos no volume de dados.
 
 - [MOSS-TTS Nano](https://github.com/OpenMOSS/MOSS-TTS-Nano) usa ONNX Runtime e o tokenizador de áudio Nano. Licença Apache-2.0.
 - [KittenTTS 2](https://github.com/KittenML/kitten-tts-2-cpp) usa o motor C++ e o decodificador S3Gen. O Sal0 Voz acrescenta verificações numéricas em sampling.h. A imagem inclui avisos em /opt/engines/kitten/licenses. Consulte também LICENSE.md e speaker/LICENSE do modelo.
 - [OmniVoice BR-PT 1.5](https://huggingface.co/edwixx/omnivoice-brpt-v15) usa o tokenizador de áudio do OmniVoice original.
-- [Pocket PT](https://huggingface.co/kyutai/pocket-tts) usa o perfil de seis camadas com clonagem, sujeito aos termos de acesso. Pesos CC-BY-4.0 e código MIT.
+- [Pocket PT](https://huggingface.co/kyutai/pocket-tts) usa os perfis de seis e 24 camadas com clonagem, sujeito aos termos de acesso. Pesos CC-BY-4.0 e código MIT.
+- [F5-TTS Brasil](https://huggingface.co/firstpixel/F5-TTS-pt-br) usa o vocabulário [F5TTS Base](https://huggingface.co/SWivid/F5-TTS) e o vocoder [Vocos 24 kHz](https://huggingface.co/charactr/vocos-mel-24khz). Os pesos F5 são CC-BY-NC-4.0, para uso não comercial. A imagem usa o código MIT do F5-TTS 1.1.17 sem importar o módulo de treinamento.
 - Faster-Whisper large-v3-turbo continua responsável pelas transcrições.
 
 ## Transcrição e referências históricas

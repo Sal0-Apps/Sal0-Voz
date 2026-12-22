@@ -4,7 +4,22 @@ MOSS = "moss-nano"
 POCKET = "pocket-6"
 KITTEN = "kitten-2"
 BR = "omnivoice-br"
+F5 = "f5-br"
+POCKET24 = "pocket-24"
 CPU_MODELS = {
+    F5: {
+        "name": "Dicção · F5-TTS Brasil", "runtime": "omnivoice", "languages": ["pt-BR"],
+        "repo": "firstpixel/F5-TTS-pt-br", "revision": "5ebc6913f2d92e4c0cb5396a9867aa1c0c1c4281",
+        "files": ["README.md", "pt-br/model_last.safetensors"],
+        "companions": [
+            {"repo": "SWivid/F5-TTS", "revision": "84e5a410d9cead4de2f847e7c9369a6440bdfaca",
+             "files": ["F5TTS_Base/vocab.txt"]},
+            {"repo": "charactr/vocos-mel-24khz", "revision": "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21",
+             "files": ["pytorch_model.bin", "config.yaml"]}],
+        "license": "CC-BY-NC-4.0 (pesos) · Vocos MIT", "memory_gib": 4.5, "download_gib": 1.31,
+        "reference_text": True, "reference_seconds": 10, "reference_hz": 24000,
+        "notice": "Treinado para português brasileiro. Use 6 a 10 segundos com transcrição exata. 16 passos em CPU, mais demorado. Pesos para uso não comercial.",
+    },
     MOSS: {
         "name": "Dublagem · MOSS-TTS Nano", "runtime": "moss", "sample_rate": 48000,
         "repo": "OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX", "revision": "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
@@ -51,6 +66,12 @@ CPU_MODELS = {
         "memory_gib": 5.5, "download_gib": 3.05, "reference_text": True, "reference_seconds": 10,
         "notice": "Ajuste para PT-BR com 16 passos em CPU. Usa até 10 segundos da gravação. Pode ser mais lento que MOSS e Pocket.",
     },
+}
+CPU_MODELS[POCKET24] = {
+    **CPU_MODELS[POCKET], "name": "Detalhe · Pocket PT 24 camadas",
+    "files": [name.replace("portuguese/", "portuguese_24l/") for name in CPU_MODELS[POCKET]["files"]],
+    "memory_gib": 3.5, "download_gib": 0.63, "reference_seconds": 10,
+    "notice": "Versão de 24 camadas em português, com clonagem sem transcrição. Mais pesada que a de seis camadas. Requer autorização do Pocket no Hugging Face.",
 }
 for model in CPU_MODELS.values():
     model.update(kind="tts", clone=True, fixed_precision=True)

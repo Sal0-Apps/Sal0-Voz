@@ -67,7 +67,7 @@ def listing(kind, offset=0, limit=50):
     return [json.loads(row[0]) for row in rows]
 
 
-def catalog_page(kind, owner, offset=0, limit=50):
+def catalog_page(kind, owner, offset=0, limit=50, search=""):
     """Filter/page in SQLite; never load job snapshots for UI polling."""
     body = "json_remove(body, '$.snapshot')" if kind == "job" else "body"
     query = f"SELECT {body} FROM records WHERE kind=?"
@@ -75,9 +75,18 @@ def catalog_page(kind, owner, offset=0, limit=50):
     if owner.get("role") != "admin":
         query += " AND json_extract(body, '$.owner_username')=?"
         args.append(owner["username"])
+    if search and kind == "project":
+        query += " AND instr(normalize_text(json_extract(body,'$.name') || ' ' || coalesce(json_extract(body,'$.text'),'')),normalize_text(?))>0"
+        args.append(search)
     query += " ORDER BY updated DESC LIMIT ? OFFSET ?"
     args.extend((min(max(limit, 1), 100), max(offset, 0)))
     with db() as conn:
+        if search and kind == "project":
+            import unicodedata
+            def normalize(value):
+                folded = unicodedata.normalize("NFD", (value or "").casefold())
+                return "".join(ch for ch in folded if not unicodedata.combining(ch))
+            conn.create_function("normalize_text", 1, normalize)
         rows = conn.execute(query, args).fetchall()
     return [json.loads(row[0]) for row in rows]
 

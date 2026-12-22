@@ -47,6 +47,11 @@ RUN python -m venv /opt/engines/omnivoice \
 RUN /opt/engines/whisper/bin/python -m pip install --no-cache-dir psutil==7.0.0
 COPY requirements-pocket.txt ./
 RUN /opt/engines/omnivoice/bin/python -m pip install --no-cache-dir -r requirements-pocket.txt
+COPY requirements-f5.txt ./
+# Avoid the training stack (wandb, datasets, etc.) in the shared inference environment.
+RUN /opt/engines/omnivoice/bin/python -m pip install --no-cache-dir -r requirements-f5.txt \
+    && /opt/engines/omnivoice/bin/python -m pip install --no-cache-dir --no-deps f5-tts==1.1.17 \
+    && sed -i '/^from f5_tts.model.trainer/d;s/, "Trainer"//' /opt/engines/omnivoice/lib/python3.11/site-packages/f5_tts/model/__init__.py
 COPY --from=native /native /opt/engines/kitten
 COPY --from=native /sources/kitten_ref ./kitten_ref
 COPY --from=native /sources/moss/ort_cpu_runtime.py ./ort_cpu_runtime.py
@@ -63,4 +68,4 @@ EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health',timeout=5)"
 ENTRYPOINT ["/app/scripts/entrypoint.sh"]
 CMD ["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","7860","--workers","1"]
-LABEL org.opencontainers.image.version="0.6.1"
+LABEL org.opencontainers.image.version="0.7.0"

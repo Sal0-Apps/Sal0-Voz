@@ -1,4 +1,4 @@
-# Manual do Sal0 Voz 0.6.1
+# Manual do Sal0 Voz 0.7.0
 
 ## Primeira instalação
 
@@ -20,16 +20,26 @@ A imagem Linux bloqueia conexões IPv4 e IPv6 nos processos de síntese e transc
 | KittenTTS 2 C++ | 2,92 GiB | Interpretação e efeitos vocais. O motor usa pesos ternários e um decodificador local. |
 | OmniVoice BR-PT 1.5 | 3,04 GiB | Português brasileiro. Ajuste experimental com 16 passos. |
 | Pocket PT 6 camadas | 0,20 GiB | Português com clonagem leve, sem transcrição. Exige autorização do Hugging Face. |
+| F5-TTS Brasil | 1,31 GiB | Português brasileiro com transcrição da referência e 16 passos em CPU. Uso não comercial. |
+| Pocket PT 24 camadas | 0,63 GiB | Clonagem em português com o modelo maior. Exige autorização do Hugging Face. |
 
-O Faster-Whisper large-v3-turbo continua responsável pela transcrição. Kitten e OmniVoice podem usar a transcrição fornecida pelo usuário ou preparar uma com o Whisper. Para comparar os quatro, use uma gravação limpa de 6 a 8 segundos, de uma única pessoa.
+O Faster-Whisper large-v3-turbo continua responsável pela transcrição. Kitten, F5 e OmniVoice podem usar a transcrição fornecida pelo usuário ou preparar uma com o Whisper. Para comparar os seis, use uma gravação limpa de 6 a 8 segundos, de uma única pessoa.
 
-Para liberar o Pocket, aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts). Em **Ajustes → Modelos → Acesso ao Hugging Face**, salve um token de leitura autorizado. Os demais downloads seguem sem ele. Os quatro perfis usam cerca de 6,9 GiB de armazenamento, além do Whisper, arquivos temporários e imagem.
+Para liberar o Pocket, aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts). Em **Ajustes → Modelos → Acesso ao Hugging Face**, salve um token de leitura autorizado. Os demais downloads seguem sem ele. Os seis perfis usam cerca de 8,8 GiB de armazenamento, além do Whisper, arquivos temporários e imagem.
 
 Em **Texto em voz**, selecione **Prévia de até 5 s** para testar a primeira fala ou **Comparar modelos instalados** para ouvir a mesma frase nos modelos compatíveis. A fila mostra o tempo de síntese, velocidade relativa ao tempo real e RAM estimada. A medição inclui o carregamento inicial do motor. A prévia limita a reprodução a cinco segundos e o cálculo da velocidade considera a fala sintetizada antes do corte. O pico de memória soma amostras de RSS dos processos e pode contar páginas compartilhadas mais de uma vez.
 
 O Compose limita o serviço a 3 CPUs e 12 GiB. A imagem também limita as bibliotecas de cálculo a três threads em instalações anteriores. O limite do Docker só muda quando o Compose atualizado é aplicado. A atualização preserva as mídias, vozes, projetos e pesos antigos em `/data`. Para gerar novamente um trabalho de um motor removido, abra o projeto, confira o novo perfil e envie outra tarefa.
 
 A fila processa uma tarefa por vez. Falas longas são divididas de preferência na pontuação, com pontos de retomada. Se o motor de síntese ficar sem informar avanço durante 240 segundos, o processo é interrompido. Para alterar esse prazo, defina `SAL0_STALL_SECONDS` em segundos. Após três retomadas sem avanço a tarefa registra a falha. Se a memória inicial ficar insuficiente por três minutos, a fila pausa a tarefa para retomada manual.
+
+## Reaproveitar uma criação
+
+- **Voltar** e o botão de voltar do Android percorrem as telas abertas nesta sessão. No resultado, **Voltar à criação** abre o editor sem cancelar a tarefa.
+- Em **Biblioteca → Projetos**, procure pelo nome ou por uma parte do roteiro. A busca ignora acentos e maiúsculas. **Abrir** edita o projeto salvo.
+- Para reutilizar uma versão anterior, abra **Biblioteca → Resultados**. **Copiar texto** usa o roteiro daquela geração. **Editar cópia** permite alterar texto, voz ou modelo sem substituir o projeto. Em rede local HTTP, se a cópia automática falhar, o texto fica selecionado para copiar manualmente.
+- Para comparar vozes, use **Outras vozes** em um resultado ou projeto. No editor, use **Gerar com outras vozes**. Selecione até 20 gravações. Cada uma recebe uma cópia do roteiro completo, inclusive quando a origem era uma prévia. Todas as falas e marcações de personagem usam a voz escolhida em cada cópia. A fila processa as versões uma por vez. Para aplicar a interpretação original de vários personagens, use **Editar cópia**.
+- **Comparar modelos instalados** continua gerando prévias com uma mesma voz em motores diferentes.
 
 ## Usuários e Telegram
 
@@ -72,7 +82,7 @@ A tela consulta fila e modelos sem manter conexões abertas por aba. Consultas t
 
 ## Instalar por linha de comando
 
-Os identificadores são `moss-nano`, `kitten-2`, `omnivoice-br`, `pocket-6` e `whisper-large-v3-turbo`. Para instalar um perfil manualmente, consulte a licença e use o identificador desejado.
+Os identificadores são `moss-nano`, `kitten-2`, `omnivoice-br`, `pocket-6`, `pocket-24`, `f5-br` e `whisper-large-v3-turbo`. Para instalar um perfil manualmente, consulte a licença e use o identificador desejado.
 
 ```sh
 docker exec -u 1000 -e HF_HUB_OFFLINE=0 sal0-voz python -m scripts.models plan moss-nano

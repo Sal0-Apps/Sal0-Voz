@@ -35,6 +35,7 @@
     <button id="tab-library" class="nav" data-view="library" role="tab" aria-controls="view-library" aria-selected="false" tabindex="-1">Biblioteca</button>
   </nav>
   <main>
+    <div id="studio-path" hidden><button type="button" class="secondary" id="studio-back"><span aria-hidden="true">←</span> Voltar</button><span id="studio-place"></span></div>
     <div id="connection-notice" class="notice warning" role="status" hidden><span id="connection-text"></span><button type="button" id="retry-connection" class="secondary" hidden>Reconectar</button></div>
     <section id="view-create" class="view" role="tabpanel" aria-labelledby="tab-create">
       <div id="worker-warning" class="notice warning" role="alert" hidden></div>
@@ -66,7 +67,7 @@
             </section>
             <section class="flow-step" id="content-step">
               <div class="card-title"><h2 id="editor-title">2. Texto</h2><label id="script-import-label" class="file-button text-button" tabindex="0" role="button">Importar TXT / SRT<input id="script-import" type="file" accept=".txt,.srt" hidden></label></div>
-              <div id="script-fields"><textarea id="script" rows="5" placeholder="Digite o que a voz vai falar…" spellcheck="true" aria-label="Texto para gerar voz"></textarea><div class="editor-footer"><span id="char-count">0 caracteres</span></div></div>
+              <div id="script-fields"><textarea id="script" rows="5" placeholder="Digite o que a voz vai falar…" spellcheck="true" aria-label="Texto para gerar voz"></textarea><div class="editor-footer"><button class="text-button" id="copy-editor" type="button">Copiar texto</button><button type="button" class="text-button" id="find-text">Textos salvos</button><span id="char-count">0 caracteres</span></div></div>
               <div id="source-fields" hidden>
                 <label class="file-button upload-choice" tabindex="0" role="button">Escolher áudio ou vídeo<input type="file" id="source-upload" hidden></label><p id="source-status" class="hint" role="status">Escolha um arquivo.</p>
                 <details id="source-library"><summary>Ou escolher na biblioteca</summary><label class="sr-label">Arquivo da biblioteca<select id="source-media"><option value="">Escolha um arquivo</option></select></label></details>
@@ -92,17 +93,18 @@
           <div id="generate-step" class="submission"><h2 id="generate-title" class="sr-only">Gerar o áudio</h2><button type="submit" class="primary generate" id="generate">Gerar áudio</button><div id="sample-actions" class="item-actions">
             <button id="sample-voice" class="secondary" type="submit">Prévia de até 5 s</button>
             <button id="compare-voices" class="secondary" type="submit" title="Gera a mesma frase em cada modelo instalado, um por vez">Comparar modelos instalados</button>
-          </div><p id="generate-hint" class="hint">Você pode fechar a página; a tarefa continua no servidor.</p></div>
+          </div><button type="button" class="secondary" id="batch-voices">Gerar com outras vozes</button><p id="generate-hint" class="hint">Você pode fechar a página; a tarefa continua no servidor.</p></div>
         </form>
       </div>
       <section id="current-result" class="card result-card" hidden aria-live="polite"></section>
     </section>
     <section id="view-library" class="view" role="tabpanel" aria-labelledby="tab-library" hidden>
       <h1 class="sr-only">Biblioteca</h1>
+      <div class="library-shortcuts" aria-label="Ir para uma seção"><button data-jump="results">Resultados</button><button data-jump="projects">Projetos</button><button data-jump="characters">Vozes</button><button data-jump="media">Arquivos</button></div>
       <details id="library-results-pane" class="library-pane card" data-pane="results" aria-labelledby="library-results" open><summary id="library-results" data-library-pane="results"><span>Resultados</span><span class="section-chevron" aria-hidden="true">⌄</span></summary><div class="library-section-body"><div class="list-heading"><button data-selection-start="results" class="secondary">Selecionar</button></div><div class="selection-toolbar" data-selection-toolbar="results" hidden><button class="secondary" data-select-all="results">Todos</button><span data-selection-count="results"></span><button class="quiet" data-clear-selection="results">Concluir</button><button class="danger" data-delete-selected="results" disabled>Excluir selecionados</button></div><div id="result-list" class="item-list"></div><button id="more-results" class="secondary">Carregar mais resultados</button></div></details>
       <details id="view-characters" class="library-pane card" data-pane="characters" aria-labelledby="library-voices"><summary id="library-voices" data-library-pane="characters"><span>Minhas vozes</span><span class="section-chevron" aria-hidden="true">⌄</span></summary><div class="library-section-body"><div class="list-heading"><div class="item-actions"><button id="add-voice" class="primary">Adicionar voz</button><button data-selection-start="characters" class="secondary">Selecionar</button></div></div><div class="selection-toolbar" data-selection-toolbar="characters" hidden><button class="secondary" data-select-all="characters">Todas</button><span data-selection-count="characters"></span><button class="quiet" data-clear-selection="characters">Concluir</button><button class="danger" data-delete-selected="characters" disabled>Excluir selecionadas</button></div><div id="character-list" class="item-list"></div><button id="more-characters" class="secondary">Carregar mais vozes</button></div></details>
       <details id="library-media-pane" class="library-pane card" data-pane="media" aria-labelledby="library-media"><summary id="library-media" data-library-pane="media"><span>Arquivos enviados</span><span class="section-chevron" aria-hidden="true">⌄</span></summary><div class="library-section-body"><div class="list-heading"><div class="item-actions"><label class="file-button primary" tabindex="0" role="button">Enviar arquivos<input type="file" id="media-import" multiple hidden></label><button data-selection-start="media" class="secondary">Selecionar</button></div></div><details class="compact-details"><summary>Gravar com o microfone</summary><button id="record" class="secondary">Gravar microfone</button><audio id="record-preview" controls hidden></audio></details><p id="upload-progress" class="hint" role="status"></p><div class="selection-toolbar" data-selection-toolbar="media" hidden><button class="secondary" data-select-all="media">Todos</button><span data-selection-count="media"></span><button class="quiet" data-clear-selection="media">Concluir</button><button class="danger" data-delete-selected="media" disabled>Excluir selecionados</button></div><div id="media-list" class="item-list"></div><button id="more-media" class="secondary">Carregar mais arquivos</button></div></details>
-      <details id="view-projects" class="library-pane card" data-pane="projects" aria-labelledby="library-projects"><summary id="library-projects" data-library-pane="projects"><span>Projetos salvos</span><span class="section-chevron" aria-hidden="true">⌄</span></summary><div class="library-section-body"><div class="list-heading"><button class="primary" id="new-project">Novo projeto</button></div><div id="project-list" class="item-list"></div><button id="more-projects" class="secondary">Carregar mais projetos</button></div></details>
+      <details id="view-projects" class="library-pane card" data-pane="projects" aria-labelledby="library-projects"><summary id="library-projects" data-library-pane="projects"><span>Projetos salvos</span><span class="section-chevron" aria-hidden="true">⌄</span></summary><div class="library-section-body"><div class="list-heading"><button class="primary" id="new-project">Novo projeto</button></div><input type="search" id="project-search" maxlength="240" placeholder="Buscar por nome ou trecho do texto" aria-label="Buscar por nome ou trecho do texto"><div id="project-list" class="item-list"></div><button id="more-projects" class="secondary">Carregar mais projetos</button></div></details>
 
 
 
@@ -114,12 +116,35 @@
       <details class="card settings-section"><summary><span class="settings-title">Servidor</span><span class="settings-trigger"><span class="settings-trigger-text">Abrir ajustes</span> <span aria-hidden="true">⌄</span></span><small>Memória, armazenamento e diagnóstico</small></summary><div class="settings-body"><div id="diagnostics" class="stats-grid"></div><p class="hint">Uma tarefa por vez, com trechos salvos em disco. O modelo escolhido é preservado nas retomadas.</p></div></details>
     </section>
   </main>
-  <footer>Sal0 Voz <span id="version">0.5.6</span> · no seu servidor</footer>
+  <footer>Sal0 Voz <span id="version">0.7.0</span> · no seu servidor</footer>
 </div>
 <dialog id="voice-dialog" aria-labelledby="character-form-title"><form id="character-form"><div class="dialog-heading"><h2 id="character-form-title">Nova voz</h2><button type="button" id="close-voice-dialog" class="quiet" aria-label="Fechar">×</button></div><label>Nome da voz<input id="character-name" required maxlength="120" placeholder="Ex.: Minha voz"></label><label class="file-button upload-choice" tabindex="0" role="button">Escolher áudio ou vídeo<input id="character-upload" type="file" hidden></label><p id="character-upload-status" class="hint" role="status">Uma gravação clara, com uma só pessoa.</p><details><summary>Ou usar um arquivo já enviado</summary><label>Arquivo<select id="character-reference"></select></label></details><details><summary>Informações opcionais</summary><label>Descrição<textarea id="character-description" rows="2"></textarea></label><label>Idioma<select id="character-language"><option value="pt-BR">Português brasileiro</option><option value="en-US">English</option></select></label><label>Origem<select id="character-origin"><option value="own">Minha própria voz</option><option value="authorized">Voz que tenho autorização para usar</option><option value="licensed">Voz licenciada</option></select></label><label>Transcrição exata<textarea id="reference-text" rows="3" placeholder="Vazio: preparação automática quando necessária"></textarea></label><p class="hint">OmniVoice: até 10 segundos. Outros modelos: até 30 segundos. Com transcrição manual, o texto precisa corresponder à gravação inteira.</p></details><div class="dialog-actions"><button class="primary" type="submit">Salvar voz</button><button id="new-character" type="button" hidden>Nova voz</button></div></form></dialog>
 <dialog id="queue-panel" class="queue-panel" aria-labelledby="queue-title" hidden><div class="dialog-heading"><h2 id="queue-title">Fila</h2><button id="queue-close" class="quiet" aria-label="Fechar fila">×</button></div><p class="hint">Uma tarefa por vez. Você pode preparar a próxima.</p><div id="queue-list" class="stack"></div><button id="more-jobs" class="secondary">Carregar mais</button></dialog>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">Como usar</h2><button id="close-help" class="quiet" aria-label="Fechar ajuda">×</button></div><details><summary>Texto em voz</summary><p>Escolha uma voz salva ou envie uma gravação. Digite o texto ou importe TXT, escolha o modelo e gere. Personalizar reúne tom, reações, ritmo, formato e nome do áudio.</p></details><details><summary>Dublar áudio ou vídeo</summary><p>Escolha a voz e envie o arquivo. O app transcreve a fala e gera o vídeo dublado, sem precisar de SRT. Em Personalizar você pode revisar falas ou usar um ambiente separado.</p></details><details><summary>Fila e resultados</summary><p>Ao gerar, acompanhe a tarefa na tela. Adicionar outro abre uma nova criação enquanto ela continua. Use Biblioteca → Resultados para ouvir e baixar trabalhos antigos.</p></details><details><summary>Gravação e modelos</summary><p>Use uma pessoa falando claramente, sem música. OmniVoice usa 3 a 10 segundos; outros modelos usam até 30 segundos. Modelos são preparados no servidor e reutilizados após atualizações. A qualidade depende da gravação e do modelo. Reações marcadas como vocalização são aproximações.</p></details></dialog>
 <div id="toast" role="status" hidden></div>
+<dialog id="reuse-dialog" class="reuse-dialog" aria-labelledby="reuse-title">
+  <div class="dialog-heading"><h2 id="reuse-title">Texto da criação</h2><button type="button" class="quiet" data-dismiss aria-label="Fechar texto">×</button></div>
+  <p class="hint" id="reuse-description"></p>
+  <textarea id="reuse-text" rows="7" readonly aria-label="Texto original"></textarea>
+  <div class="reuse-buttons">
+    <button type="button" class="primary" id="reuse-copy">Copiar texto</button>
+    <button type="button" class="secondary" id="reuse-edit">Editar como cópia</button>
+  </div>
+  <p id="reuse-feedback" class="hint" role="status"></p>
+</dialog>
+<dialog id="versions-dialog" class="reuse-dialog" aria-labelledby="versions-title">
+  <div class="dialog-heading"><h2 id="versions-title">Gerar com outras vozes</h2><button type="button" class="quiet" data-dismiss aria-label="Fechar seleção de vozes">×</button></div>
+  <p class="hint" id="versions-details"></p>
+  <div class="script-excerpt" id="versions-preview"></div>
+  <p class="hint">Cada voz interpreta todas as falas em uma cópia separada. O original fica intacto.</p>
+  <label class="sr-label" id="voice-filter-label">Buscar voz<input type="search" id="voice-filter" placeholder="Buscar voz pelo nome"></label>
+  <div class="cast-list" id="voice-list" role="group" aria-label="Vozes com gravação"></div>
+  <p class="hint" id="versions-feedback" role="status"></p>
+  <div class="reuse-buttons">
+    <button type="button" class="secondary" id="version-edit">Editar cópia</button>
+    <button type="button" class="primary" id="version-send" disabled>Selecione uma voz</button>
+  </div>
+</dialog>
 <dialog id="log-dialog" aria-labelledby="log-title"><div class="dialog-heading"><h2 id="log-title">Diagnóstico</h2><button id="close-log" class="quiet" aria-label="Fechar diagnóstico">×</button></div><pre id="job-log"></pre></dialog>
 <dialog id="delete-dialog" aria-labelledby="delete-title"><h2 id="delete-title">Excluir itens selecionados?</h2><p id="delete-description"></p><ul id="delete-items"></ul><p id="delete-error" role="alert" hidden></p><div class="item-actions"><button type="button" id="delete-cancel" class="secondary" autofocus>Voltar</button><button type="button" id="delete-confirm" class="danger">Excluir definitivamente</button></div></dialog>
 </body></html>

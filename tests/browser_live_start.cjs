@@ -101,6 +101,53 @@ const assert = require('node:assert/strict');
     await page.locator('#return-to-job').click();
     await page.locator('#add-another').click();
     assert.equal(new URL(page.url()).searchParams.has('job'),false);
+    await page.locator('#tab-library').click();
+    await page.locator('#tab-settings').click();
+    await page.goBack();
+    await page.locator('#view-library').waitFor({state:"visible"});
+    await page.locator('#studio-back').click();
+    await page.locator('#creation-editor').waitFor({state:"visible"});
+    await page.evaluate(async()=>{
+      const c=(await(await fetch('/api/characters')).json())[0];
+      const resp=await fetch('/api/characters',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Voz alternativa',reference_id:c.reference_id})});
+      if(!resp.ok)throw Error(await resp.text());
+    });
+    await page.goto(base+'/?job='+before.jobs[0].id);
+    await page.locator('#current-result [data-reuse="copy"]').waitFor();
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true});
+      document.execCommand=()=>false;
+    });
+    await page.locator('#current-result [data-reuse="copy"]').click();
+    await page.locator("#reuse-dialog").waitFor({state:"visible"});
+    assert.equal(await page.locator('#reuse-text').inputValue(),'Um trabalho que permanece após atualizar.');
+    await page.locator('#reuse-dialog [data-dismiss]').click();
+    await page.locator('#current-result [data-reuse="voices"]').click();
+    await page.locator('#voice-list input').nth(0).check();
+    await page.locator('#voice-list input').nth(1).check();
+    assert.equal(await page.locator('#version-send').innerText(),'Gerar 2 versões');
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:785});
+      assert.equal(await page.evaluate(()=>['versions-dialog','voice-list'].every(id=>{
+        const node=document.getElementById(id);return node.scrollWidth<=node.clientWidth+1;
+      })&&document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await page.locator('#version-send').click();
+    await page.locator('#queue-panel').waitFor({state:'visible'});
+    await page.locator('#queue-close').click();
+    const versions=await page.evaluate(async()=>await(await fetch('/api/projects')).json());
+    assert.equal(new Set(versions.slice(0,2).map(p=>p.character_id)).size,2);
+    assert.ok(versions.slice(0,2).every(p=>p.text==='Um trabalho que permanece após atualizar.'));
+    await page.locator('#current-result [data-reuse="edit"]').click();
+    await page.locator('#script').waitFor({state:"visible"});
+    assert.equal(await page.locator('#script').inputValue(),'Um trabalho que permanece após atualizar.');
+    await page.locator('#script').fill('Uma cópia que não altera o original.');
+    await page.locator('#audio-options').evaluate(el=>el.open=true);
+    await page.locator('#personalization').evaluate(el=>el.open=true);
+    await page.locator('#save-project').click();
+    await page.waitForFunction(()=>document.querySelector('#save-state').textContent==='Projeto salvo no servidor');
+    const original=await page.evaluate(async id=>await(await fetch('/api/projects/'+id)).json(),before.projects[0].id);
+    assert.equal(original.text,'Um trabalho que permanece após atualizar.');
     assert.deepEqual(errors,[]);
     console.log('PASS: real API/reload, partial failures preserve jobs, automatic recovery saves draft, seven tabs and legacy streams remain responsive; authenticated Telegram link opens older job and preserves draft');
   }finally{

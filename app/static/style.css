@@ -344,3 +344,38 @@ footer{padding:24px 0}
 }
 
 .account-chip #account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* Shortcuts remain reachable above long lists on narrow displays. */
+#studio-path{display:flex;align-items:center;gap:12px;position:sticky;top:6px;z-index:12;width:fit-content;max-width:100%;padding:4px 14px 4px 4px;margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(18px)}
+#studio-back{white-space:nowrap;display:flex;gap:7px;align-items:center}
+#studio-back span{font-size:1.2em}
+#studio-place{font-weight:600;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#script-fields .editor-footer,.library-shortcuts,.reuse-buttons,.reuse-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#script-fields .editor-footer{justify-content:start}
+#script-fields .editor-footer button{font-size:13px;padding:6px 4px}
+#char-count{margin-left:auto}
+#batch-voices{margin-top:8px;width:100%}
+.library-shortcuts{margin-bottom:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.library-shortcuts button{font-weight:600;font-size:13px;padding:6px 2px;border:1px solid var(--line);background:var(--panel)}
+.library-pane,#voice-step,#script-fields{scroll-margin-top:80px}
+.reuse-strip{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.reuse-strip button{flex:1 1 110px;padding:8px;font-size:13px}
+.reuse-strip button:only-child{flex-grow:0}
+.reuse-dialog{width:min(510px,calc(100% - 22px));max-height:90dvh;overflow:auto;overscroll-behavior:contain}
+.reuse-buttons{margin-top:14px}
+.reuse-buttons button{flex:1 1 145px}
+#reuse-text{width:100%;line-height:1.55;resize:vertical}
+#versions-feedback:empty,#reuse-feedback:empty{display:none}
+.script-excerpt{color:var(--text);border-left:3px solid var(--blue);padding:2px 12px;line-height:1.5;overflow-wrap:anywhere;font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.cast-list{margin-top:10px;max-height:min(34dvh,330px);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:6px}
+.cast-list label{display:flex;align-items:center;gap:11px;min-height:54px;cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--text);overflow-wrap:anywhere}
+.cast-list label:has(input:checked){border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+.cast-list input{width:20px;height:20px;flex:none;accent-color:var(--blue)}
+.cast-list small{margin-left:auto;flex:none}
+#voice-filter-label{display:block;font-size:13px}
+#voice-filter{margin-top:5px}
+#current-result .reuse-strip{margin-bottom:12px}
+@media(max-width:420px){.library-shortcuts button{font-size:12px}.reuse-dialog .dialog-heading h2{font-size:17px}.reuse-buttons button{font-size:13px;padding:8px;flex-basis:116px}.reuse-strip button{flex-basis:90px}}
+#view-create:has(#creation-editor[hidden]) #sal0-voice-intro{display:none!important}
+#project-search{margin-bottom:12px;width:100%}
+#project-list .project-excerpt{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.4}

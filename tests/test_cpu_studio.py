@@ -30,7 +30,7 @@ def test_cpu_profiles_and_reactions():
         profile = choose_profile({"engine": engine}, available=8*1024**3)
         assert profile["engine"] == engine and profile["dtype"] == CATALOG[engine]["dtype"]
         job = {"engine": engine, "mode": "tts", "segments": [{"character":{"reference":{"path":"audio"}}}]}
-        assert ("whisper-large-v3-turbo" in models_needed(job)) == (engine in (BR, KITTEN))
+        assert ("whisper-large-v3-turbo" in models_needed(job)) == (engine in (BR, KITTEN, "f5-br"))
     assert synthesis_text("risada", KITTEN) == "<laugh>"
     assert synthesis_text("suspiro", BR) == "[sigh]"
 

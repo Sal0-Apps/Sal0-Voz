@@ -70,13 +70,13 @@ class PocketEngine:
             release_temporary_memory()
             with torch.inference_mode():
                 source = Path(request["reference"])
-                if request["engine"] == "pocket-6":
+                if request["engine"] in ("pocket-6", "pocket-24"):
                     from pocket_tts.models.model_state import export_model_state
-                    cache = s.DATA / "cache" / "pocket-6" / (key + "-" + str(request.get("model_revision")) + ".safetensors")
+                    cache = s.DATA / "cache" / request["engine"] / (key + "-" + str(request.get("model_revision")) + ".safetensors")
                     if cache.is_file():
                         source = cache
                 self.voice_state = self.model.get_state_for_audio_prompt(source, truncate=False)
-                if request["engine"] == "pocket-6" and source != cache:
+                if request["engine"] in ("pocket-6", "pocket-24") and source != cache:
                     cache.parent.mkdir(parents=True, exist_ok=True)
                     temporary = cache.with_suffix(".tmp")
                     export_model_state(self.voice_state, temporary)

@@ -218,8 +218,9 @@ def put_model_access(body: ModelAccess, request: Request):
     result = model_access.save(user, token=body.token, clear=body.clear)
     if result["configured"] and not body.clear and os.getenv("SAL0_AUTO_DOWNLOAD_MODELS","1").lower() not in {"0","false","no"}:
         from .model_manager import auto_models
-        if "pocket-6" in auto_models():
-            model_manager.request("pocket-6", accept_license=True)
+        for ident in auto_models():
+            if ident in ("pocket-6", "pocket-24"):
+                model_manager.request(ident, accept_license=True)
     return result
 
 
@@ -325,8 +326,8 @@ def list_characters(request: Request, offset: int = 0, limit: int = 50):
     return list_records("characters", request, offset, limit)
 
 @app.get("/api/projects")
-def list_projects(request: Request, offset: int = 0, limit: int = 50):
-    return list_records("projects", request, offset, limit)
+def list_projects(request: Request, offset: int = 0, limit: int = 50, q: str = ""):
+    return s.catalog_page("project", current_user(request), offset, limit, search=q.strip()[:240])
 
 @app.get("/api/media")
 def list_media(request: Request, offset: int = 0, limit: int = 50):
@@ -628,6 +629,85 @@ def snapshot(project, owner=None):
         raise ValueError("Motor incompatível com esta operação.")
     return value
 
+
+def source_project(kind, ident, owner):
+    """Only editable fields leave this boundary. Paths, caches and weights stay private."""
+    if kind not in ("job", "project"):
+        raise HTTPException(404)
+    record = s.get(kind, ident)
+    if not visible(record, owner):
+        raise HTTPException(403, "Esta criação pertence a outro usuário.")
+    if kind == "project":
+        return Project.model_validate(record)
+    original = record.get("snapshot")
+    if not original:
+        raise HTTPException(404, "O roteiro desta geração não foi preservado.")
+    project = Project.model_validate(original)
+    if project.mode == "asr":
+        project.cues = record.get("cues") or []
+    elif project.mode == "dub" and original.get("automatic_dub"):
+        # A transcript from the worker is literal, even if it contains brackets.
+        project.cues = [{**c, "text": c["text"].replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")}
+                        for c in (record.get("cues") or project.cues)]
+    return project
+
+
+@app.get("/api/jobs/{ident}/input")
+def job_input(ident: str, request: Request):
+    return source_project("job", ident, current_user(request))
+
+
+class VoiceVersions(BaseModel):
+    source: str
+    ident: str
+    voices: list[str] = Field(min_length=1, max_length=20)
+
+
+def replace_cast(text, voice):
+    # VoiceScript supports escaped brackets. Only change real character tags.
+    return re.sub(r"\\.|\[personagem=[^\]]*\]", lambda m: m[0] if m[0].startswith("\\")
+                  else "[personagem=" + voice + "]", text)
+
+
+@app.post("/api/voice-versions")
+@catalog_write
+def voice_versions(body: VoiceVersions, request: Request):
+    from .catalog import model_files
+    from .cpu_models import CPU_MODELS
+    owner = current_user(request)
+    original = source_project(body.source, body.ident, owner)
+    if original.mode not in ("tts", "dub") or original.engine not in CPU_MODELS:
+        raise ValueError("Abra uma cópia no editor e escolha um modelo de clonagem.")
+    versions = []
+    # Resolve all speakers, permissions and scripts before adding anything to the queue.
+    for ident in dict.fromkeys(body.voices):
+        voice = s.get("character", ident)
+        if not visible(voice, owner):
+            raise HTTPException(403, "Esta voz pertence a outro usuário.")
+        if not voice.get("reference_id"):
+            raise ValueError("Escolha somente vozes com gravação.")
+        item = original.model_copy(deep=True)
+        item.character_id = ident
+        item.name = (original.name[:100] + " · " + voice["name"])[:160]
+        item.audio_name = ""  # Let the queue number files separately for each speaker.
+        if item.mode == "tts":
+            item.text = replace_cast(item.text, ident)
+        else:
+            item.cues = [{**c, "character_id": ident, "text": replace_cast(c["text"], ident)}
+                         for c in item.cues]
+        prepared = snapshot(item.model_dump(), owner)
+        for engine in models_needed(prepared):
+            if CATALOG[engine].get("gated") and not model_access.access_token() and not model_files(engine)[0]:
+                raise ValueError("Autorize o Pocket em Ajustes → Modelos.")
+        versions.append((item, prepared))
+    jobs = []
+    for item, prepared in versions:
+        saved = project_data(item, owner=owner)
+        prepared.update(id=saved["id"], owner_username=owner["username"], revision=saved["revision"])
+        jobs.append(queue_snapshot(saved["id"], request, owner, prepared, False))
+    return {"jobs": jobs}
+
+
 @app.post("/api/projects/{ident}/generate")
 @catalog_write
 def generate(ident: str, request: Request, preview: bool = False, compare: str = ""):
@@ -640,7 +720,10 @@ def generate(ident: str, request: Request, preview: bool = False, compare: str =
         if not preview or compare not in CPU_MODELS:
             raise ValueError("Escolha um modelo para a prévia.")
         project_record = {**project_record, "engine": compare}
-    project = snapshot(project_record, owner)
+    return queue_snapshot(ident, request, owner, snapshot(project_record, owner), preview)
+
+
+def queue_snapshot(ident, request, owner, project, preview):
     from .output_names import output_name
     project["output_name"] = output_name(project, owner["username"])
     if preview:
@@ -661,7 +744,7 @@ def generate(ident: str, request: Request, preview: bool = False, compare: str =
                 raise ValueError("Autorize o Pocket em Ajustes → Modelos → Acesso ao Hugging Face.")
             waiting = True
             model_manager.request(engine, accept_license=True, automatic=True)
-    job = s.put("job", {"project_id": ident, "preview": preview, "engine": project["engine"], "owner_username": owner["username"], "app_url": str(request.base_url).rstrip("/"), "name": project["output_name"], "snapshot": project, "status": "queued", "stage": "Aguardando modelo — o trabalho começará automaticamente" if waiting else "Aguardando executor", "progress": 0, "outputs": [], "created": time.time()})
+    job = s.put("job", {"project_id": ident, "mode": project["mode"], "preview": preview, "engine": project["engine"], "owner_username": owner["username"], "app_url": str(request.base_url).rstrip("/"), "name": project["output_name"], "snapshot": project, "status": "queued", "stage": "Aguardando modelo — o trabalho começará automaticamente" if waiting else "Aguardando executor", "progress": 0, "outputs": [], "created": time.time()})
     enqueue_job_notification(job)
     (s.DATA / "jobs" / job["id"]).mkdir(parents=True, exist_ok=True)
     worker.wake.set()

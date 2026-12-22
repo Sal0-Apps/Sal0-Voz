@@ -32,10 +32,12 @@ O Sal0 Voz prepara os pesos em segundo plano quando o contêiner inicia. Abra **
 | KittenTTS 2 C++ | 2,92 GiB | Interpretação e efeitos vocais. O motor usa pesos ternários e um decodificador local. |
 | OmniVoice BR-PT 1.5 | 3,04 GiB | Português brasileiro. Ajuste experimental com 16 passos. |
 | Pocket PT 6 camadas | 0,20 GiB | Português com clonagem leve, sem transcrição. Exige autorização do Hugging Face. |
+| F5-TTS Brasil | 1,31 GiB | Português brasileiro com transcrição da referência e 16 passos em CPU. Uso não comercial. |
+| Pocket PT 24 camadas | 0,63 GiB | Clonagem em português com o modelo maior. Exige autorização do Hugging Face. |
 
-O Faster-Whisper large-v3-turbo continua responsável pela transcrição. Kitten e OmniVoice podem usar a transcrição fornecida pelo usuário ou preparar uma com o Whisper. Para comparar os quatro, use uma gravação limpa de 6 a 8 segundos, de uma única pessoa.
+O Faster-Whisper large-v3-turbo continua responsável pela transcrição. Kitten, F5 e OmniVoice podem usar a transcrição fornecida pelo usuário ou preparar uma com o Whisper. Para comparar os seis, use uma gravação limpa de 6 a 8 segundos, de uma única pessoa.
 
-Para liberar o Pocket, aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts). Em **Ajustes → Modelos → Acesso ao Hugging Face**, salve um token de leitura autorizado. Os demais downloads seguem sem ele. Os quatro perfis usam cerca de 6,9 GiB de armazenamento, além do Whisper, arquivos temporários e imagem.
+Para liberar o Pocket, aceite os termos em [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts). Em **Ajustes → Modelos → Acesso ao Hugging Face**, salve um token de leitura autorizado. Os demais downloads seguem sem ele. Os seis perfis usam cerca de 8,8 GiB de armazenamento, além do Whisper, arquivos temporários e imagem.
 
 Em **Texto em voz**, selecione **Prévia de até 5 s** para testar a primeira fala ou **Comparar modelos instalados** para ouvir a mesma frase nos modelos compatíveis. A fila mostra o tempo de síntese, velocidade relativa ao tempo real e RAM estimada. A medição inclui o carregamento inicial do motor. A prévia limita a reprodução a cinco segundos e o cálculo da velocidade considera a fala sintetizada antes do corte. O pico de memória soma amostras de RSS dos processos e pode contar páginas compartilhadas mais de uma vez.
 
@@ -45,6 +47,14 @@ A fila processa uma tarefa por vez. Falas longas são divididas de preferência 
 
 
 A interface oferece os temas Cristal, Aurora, Wall e Tema antigo, com modos claro e escuro e controle de transparência. Consulte o [manual](MANUAL.md), a [documentação visual](APPEARANCE.md), a [validação](VALIDACAO.md) e os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
+
+## Reaproveitar uma criação
+
+- **Voltar** e o botão de voltar do Android percorrem as telas abertas nesta sessão. No resultado, **Voltar à criação** abre o editor sem cancelar a tarefa.
+- Em **Biblioteca → Projetos**, procure pelo nome ou por uma parte do roteiro. A busca ignora acentos e maiúsculas. **Abrir** edita o projeto salvo.
+- Para reutilizar uma versão anterior, abra **Biblioteca → Resultados**. **Copiar texto** usa o roteiro daquela geração. **Editar cópia** permite alterar texto, voz ou modelo sem substituir o projeto. Em rede local HTTP, se a cópia automática falhar, o texto fica selecionado para copiar manualmente.
+- Para comparar vozes, use **Outras vozes** em um resultado ou projeto. No editor, use **Gerar com outras vozes**. Selecione até 20 gravações. Cada uma recebe uma cópia do roteiro completo, inclusive quando a origem era uma prévia. Todas as falas e marcações de personagem usam a voz escolhida em cada cópia. A fila processa as versões uma por vez. Para aplicar a interpretação original de vários personagens, use **Editar cópia**.
+- **Comparar modelos instalados** continua gerando prévias com uma mesma voz em motores diferentes.
 
 ## Instalar com Docker
 
@@ -63,7 +73,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Preserve a pasta de dados e restrinja o acesso à instalação. A imagem usada pelo Compose é `ghcr.io/sal0-apps/sal0-voz:latest`. O workflow **CI e imagem Docker** verifica o código, a interface e a inicialização da imagem antes de publicar `latest`, a versão fixa `0.6.1` e o SHA do commit para rollback.
+Preserve a pasta de dados e restrinja o acesso à instalação. A imagem usada pelo Compose é `ghcr.io/sal0-apps/sal0-voz:latest`. O workflow **CI e imagem Docker** verifica o código, a interface e a inicialização da imagem antes de publicar `latest`, a versão fixa `0.7.0` e o SHA do commit para rollback.
 
 
 ## O que está implementado
@@ -77,7 +87,7 @@ Preserve a pasta de dados e restrinja o acesso à instalação. A imagem usada p
 - Roteiros com personagem, idioma, pausa, ritmo, volume e reações.
 - Fila SQLite, um executor pesado por vez, pausa, cancelamento da árvore de processos e retomada automática após falta de RAM/interrupção, por checkpoint validado com SHA-256. Intervalo crescente entre tentativas; pausa e cancelamento manuais são respeitados.
 - TTS de diagnóstico real em pt-BR/en-US com eSpeak NG.
-- Adaptadores locais para os quatro perfis de clonagem e Faster-Whisper em CPU INT8.
+- Adaptadores locais para os seis perfis de clonagem e Faster-Whisper em CPU INT8.
 - Whisper encerra antes da clonagem; áudio longo e espectrograma usam disco com cálculo em blocos. Prompts completos de vozes persistem no trabalho, com apenas a voz atual em RAM. Montagem e envio ao Telegram também usam blocos.
 - WAV, FLAC, MP3, Opus, SRT/VTT; legendas de TTS com tempos por trecho, sujeitas a revisão.
 - Dublagem direta do vídeo, com transcrição Turbo automática e ajuste de ritmo para manter os tempos. SRT revisado continua opcional; nesse modo, excesso de duração acima de 10% exige revisão.

@@ -8,13 +8,14 @@ import time
 from . import storage as s
 from .catalog import CATALOG, installed, DEFAULT_MODELS
 from .model_access import access_token, redact
-from .cpu_models import CPU_MODELS, POCKET
+from .cpu_models import CPU_MODELS, POCKET, POCKET24
 
 def auto_models():
     raw = os.getenv("SAL0_AUTO_MODELS")
     selected = tuple(x.strip() for x in raw.split(",") if x.strip()) if raw is not None else DEFAULT_AUTO_MODELS
     # Existing Compose deployments retain the previous image's exact defaults.
-    if selected in (("qwen-1.7b", "qwen-0.6b", "whisper-large-v3-turbo"),
+    if selected in (("moss-nano", "whisper-large-v3-turbo", "kitten-2", "omnivoice-br", "pocket-6"),
+                    ("qwen-1.7b", "qwen-0.6b", "whisper-large-v3-turbo"),
                     ("qwen-1.7b", "whisper-large-v3-turbo")):
         selected = DEFAULT_AUTO_MODELS
     return selected
@@ -73,7 +74,7 @@ class ModelManager:
                 return current  # Backoff is handled by loop; manual retry resets attempts.
             if not accept_license: raise ValueError("Confirme a licença do modelo antes de iniciar o download.")
             if CATALOG[ident].get("gated") and not access_token():
-                if automatic and ident == POCKET:
+                if automatic and ident in (POCKET, POCKET24):
                     return self._record(ident, status="access", stage="Aguardando acesso ao Hugging Face", retry_at=None, progress=0)
                 raise ValueError("Este modelo exige acesso no Hugging Face. Aceite os termos na página do Pocket TTS e salve um token de leitura em Ajustes → Modelos → Acesso ao Hugging Face.")
             result=self._record(ident,status="queued",stage="Aguardando download no servidor",progress=0,error=None,automatic=automatic,started=None,finished=None,attempt=0,retry_at=None)

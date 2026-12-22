@@ -5,11 +5,11 @@ import sys
 from pathlib import Path
 from . import storage as s
 
-from .cpu_models import CPU_MODELS, MOSS, POCKET, KITTEN, BR
+from .cpu_models import CPU_MODELS, MOSS, POCKET, KITTEN, BR, F5, POCKET24
 
 DEFAULT_CLONE_MODEL = MOSS
 DEFAULT_ASR_MODEL = "whisper-large-v3-turbo"
-DEFAULT_MODELS = (MOSS, DEFAULT_ASR_MODEL, KITTEN, BR, POCKET)
+DEFAULT_MODELS = (MOSS, DEFAULT_ASR_MODEL, KITTEN, BR, F5, POCKET, POCKET24)
 
 CATALOG = {
     **CPU_MODELS,

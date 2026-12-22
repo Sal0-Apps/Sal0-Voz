@@ -37,6 +37,11 @@ def main():
                     "from app.catalog import runtime_binary; import subprocess; binary = runtime_binary('kitten-2'); "
                     "assert (binary.parent / 'data/en/tagger.fst').is_file(); "
                     "subprocess.run([str(binary), '--help'], env=environment(binary), check=True)"], check=True)
+    subprocess.run([runtime("f5-br"), "-c",
+                    "from f5_tts.model import CFM, DiT; from vocos import Vocos; "
+                    "from app.f5_engine import F5Engine; from importlib.resources import files; "
+                    "import yaml; cfg=yaml.safe_load(files('pocket_tts').joinpath('config/portuguese_24l.yaml').read_text()); "
+                    "assert cfg['flow_lm']['transformer']['num_layers']==24; print('F5 and Pocket 24: PASS')"], check=True)
     print("MOSS ONNX and Kitten C++: PASS")
 
 
